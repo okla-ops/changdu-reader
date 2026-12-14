@@ -352,8 +352,10 @@ function paperChip(t) {
   width: 68px;
   height: 86px;
   border-radius: 12px;
-  background-size: cover;
-  background-position: center;
+  /* 放大一点看纹理本体：整张缩到 68px 时细线纹会糊成一片灰 */
+  background-size: 190% auto;
+  background-position: center 36%;
+  background-repeat: no-repeat;
   border: 2px solid transparent;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
   transition: border-color 0.16s, transform 0.16s var(--ease), box-shadow 0.16s;
