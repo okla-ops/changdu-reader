@@ -170,18 +170,88 @@ export const THEMES = [
 
 export const THEME_GROUPS = ['纸感', '自然', '时段', '艺术', '纯色']
 
-/* 图纹素材：叠在纸面上的淡墨暗纹，不是照片墙。
- * 两种落法：
- *  - page  ：整页水洗，纹理均匀铺满（竹林影、卷云、夜色）
- *  - paper ：信笺水印，压进正文卡片里（有构图主体的画，整页铺会被卡片切碎）
+/* 背景图：整页铺满一张画，自带一套配色。
+ *  - 和上面的渐变主题是并列关系，选它就是整页背景，不再套主题色
+ *  - veil 是压在图上的它自己的纸色薄膜（0.10–0.18），只为把对比压平到正文看得清
+ *  - card 是这张图下建议的卡片不透明度：纸太厚会把画挡没
  * 都是 WebP 静态资源（720 宽，单张 8–37KB，总共约 90KB），离线可用。
  */
 export const TEXTURES = [
-  { id: 'plum', name: '折枝梅', role: 'paper', veil: 0.76, mode: 'light', file: 'plum.webp' },
-  { id: 'bamboo', name: '竹影', role: 'paper', veil: 0.78, mode: 'light', file: 'bamboo.webp' },
-  { id: 'cloud', name: '云纹', role: 'page', wash: 0.44, mode: 'light', file: 'cloud.webp' },
-  { id: 'swordsman', name: '剑客', role: 'paper', veil: 0.84, mode: 'light', file: 'swordsman.webp' },
-  { id: 'night', name: '墨夜', role: 'page', mode: 'dark', file: 'night.webp' }
+  {
+    id: 'plum',
+    name: '折枝梅',
+    file: 'plum.webp',
+    mode: 'light',
+    bg: '#efe9dc',
+    paper: '#f8f4ea',
+    ink: '#23201a',
+    soft: '#514b41',
+    muted: '#8a8477',
+    line: '#e3dccd',
+    accent: '#2f6bff',
+    veil: 0.14,
+    card: 0.6
+  },
+  {
+    id: 'bamboo',
+    name: '竹影',
+    file: 'bamboo.webp',
+    mode: 'light',
+    bg: '#e7ece7',
+    paper: '#f6f9f5',
+    ink: '#1f251f',
+    soft: '#4b554b',
+    muted: '#858f84',
+    line: '#dbe4d9',
+    accent: '#3f7d4e',
+    veil: 0.16,
+    card: 0.62
+  },
+  {
+    id: 'cloud',
+    name: '云纹',
+    file: 'cloud.webp',
+    mode: 'light',
+    bg: '#f1e9d6',
+    paper: '#f8f2e2',
+    ink: '#2a251d',
+    soft: '#574f42',
+    muted: '#8f8672',
+    line: '#e5dbc2',
+    accent: '#9a6530',
+    veil: 0.16,
+    card: 0.66
+  },
+  {
+    id: 'swordsman',
+    name: '剑客',
+    file: 'swordsman.webp',
+    mode: 'light',
+    bg: '#e9edf1',
+    paper: '#f6f8fa',
+    ink: '#1e242b',
+    soft: '#4a545f',
+    muted: '#848d99',
+    line: '#dbe2e9',
+    accent: '#3c6fd8',
+    veil: 0.18,
+    card: 0.64
+  },
+  {
+    id: 'night',
+    name: '墨夜',
+    file: 'night.webp',
+    mode: 'dark',
+    bg: '#0e1218',
+    paper: '#151a22',
+    ink: '#d6dbe5',
+    soft: '#a3aaba',
+    muted: '#6f7686',
+    line: '#232936',
+    accent: '#7fa4ff',
+    veil: 0.1,
+    card: 0.58
+  }
 ]
 
 export function getTexture(id) {
@@ -209,41 +279,27 @@ export function rgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-/* 把主题写进 CSS 变量；标题栏/进度条/卡片都读这些变量，换主题只改这一处 */
+/* 把当前背景与配色写进 CSS 变量；标题栏/进度条/卡片都读这些变量 */
 export function applyTheme(settings) {
-  const t = getTheme(settings.theme)
   const root = document.documentElement
+  /* 背景图与渐变主题二选一：选了图，字色与纸色都用这张图自带的那套 */
+  const tex = settings.pure ? null : getTexture(settings.texture)
+  const t = tex || getTheme(settings.theme)
   const dark = t.mode === 'dark'
 
-  /* 图纹层：
-   *  - page  纹理 → 整页铺底，主题色薄膜把对比压平（15%–22%）
-   *  - paper 纹理 → 不进页面背景，改成正文卡片里的信笺水印（22%–40% 纸色薄膜）
-   */
-  const tex = settings.pure ? null : getTexture(settings.texture)
-
   root.style.setProperty('--bg', t.bg)
-  if (!tex || tex.role === 'paper') {
-    root.style.setProperty('--bg-image', settings.pure ? t.bg : t.image || t.bg)
-  } else {
-    const veil = dark ? tex.washDark ?? 0.16 : tex.wash ?? 0.32
-    const glow = dark
-      ? 'radial-gradient(120% 62% at 50% 0%, rgba(255, 255, 255, 0.05), transparent 62%)'
-      : 'radial-gradient(120% 62% at 50% 0%, rgba(255, 255, 255, 0.26), transparent 62%)'
+  if (tex) {
+    /* 图就是背景：叠极淡一层它自己的纸色，再整页 cover */
     root.style.setProperty(
       '--bg-image',
-      `${glow}, linear-gradient(${rgba(t.paper, veil)}, ${rgba(t.paper, veil)}), ${textureUrl(tex.file)} center / cover no-repeat`
-    )
-  }
-
-  if (tex && tex.role === 'paper') {
-    const veil = dark ? Math.min(0.9, (tex.veil ?? 0.76) + 0.04) : tex.veil ?? 0.76
-    root.style.setProperty(
-      '--card-image',
-      `linear-gradient(${rgba(t.paper, veil)}, ${rgba(t.paper, veil)}), ${textureUrl(tex.file)}`
+      `linear-gradient(${rgba(tex.paper, tex.veil)}, ${rgba(tex.paper, tex.veil)}), ${textureUrl(tex.file)} center / cover no-repeat`
     )
   } else {
-    root.style.setProperty('--card-image', 'none')
+    root.style.setProperty('--bg-image', settings.pure ? t.bg : t.image || t.bg)
   }
+
+  /* 卡片只是一层半透明纸，不承担任何图片 */
+  root.style.setProperty('--card-image', 'none')
   root.style.setProperty('--bg-elev', t.paper)
   root.style.setProperty('--fg', t.ink)
   root.style.setProperty('--fg-soft', t.soft)
@@ -256,7 +312,8 @@ export function applyTheme(settings) {
   root.style.setProperty('--danger', dark ? '#ef6b60' : '#cf4a3f')
   root.style.setProperty('--danger-soft', dark ? 'rgba(239,107,96,0.14)' : 'rgba(207,74,63,0.1)')
   root.style.setProperty('--paper-bg', rgba(t.paper, Number(settings.cardAlpha ?? 0.9)))
-  root.style.setProperty('--paper-blur', dark ? '10px' : '8px')
+  /* 背景图模式下不做毛玻璃：磨砂会把画糊成一片色块，图就白铺了 */
+  root.style.setProperty('--paper-blur', tex ? '0px' : dark ? '10px' : '8px')
   root.style.setProperty('--shadow', dark ? '0 12px 40px rgba(0, 0, 0, 0.5)' : '0 12px 40px rgba(36, 32, 24, 0.12)')
   root.dataset.mode = t.mode
 

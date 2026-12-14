@@ -36,11 +36,18 @@ function loadSettings() {
     const raw = localStorage.getItem(SETTINGS_KEY)
     if (!raw) return { ...DEFAULT_SETTINGS }
     const saved = JSON.parse(raw)
-    return {
+    const merged = {
       ...DEFAULT_SETTINGS,
       ...saved,
       theme: THEME_MIGRATE[saved.theme] || saved.theme || 'paper'
     }
+    /* 老版本的图纹是压在卡片里的水印，卡片几乎不透明；
+       背景图改成整页铺后要放透一次，否则整页纸把画全挡住。只迁移一次，用户之后可自己调 */
+    if (merged.texture && !merged.alphaFit && Number(merged.cardAlpha) > 0.78) {
+      merged.cardAlpha = 0.62
+      merged.alphaFit = 1
+    }
+    return merged
   } catch (e) {
     return { ...DEFAULT_SETTINGS }
   }
