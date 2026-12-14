@@ -27,6 +27,15 @@ function loadSettings() {
 }
 
 const settings = reactive(loadSettings())
+
+const THEME_COLOR = { paper: '#f5f4ef', sepia: '#f1e7d3', dark: '#131317' }
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', THEME_COLOR[theme] || THEME_COLOR.paper)
+}
+
 watch(
   settings,
   () => {
@@ -35,7 +44,7 @@ watch(
     } catch (e) {
       /* 隐私模式下写不进去，忽略 */
     }
-    document.documentElement.dataset.theme = settings.theme
+    applyTheme(settings.theme)
   },
   { deep: true }
 )
@@ -252,7 +261,7 @@ function updateSetting({ key, value }) {
 }
 
 onMounted(async () => {
-  document.documentElement.dataset.theme = settings.theme
+  applyTheme(settings.theme)
   try {
     await loadShelf()
   } catch (e) {
