@@ -1,0 +1,211 @@
+/* ===== 主题变量 ===== */
+:root {
+  --bg: #f7f6f3;
+  --bg-elev: #ffffff;
+  --fg: #24242a;
+  --fg-soft: #55555f;
+  --muted: #8f8f9a;
+  --line: #e6e3db;
+  --accent: #2f5fe0;
+  --accent-soft: rgba(47, 95, 224, 0.1);
+  --danger: #d1483f;
+  --shadow: 0 10px 40px rgba(20, 20, 32, 0.14);
+  --radius: 16px;
+
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --serif: "Songti SC", "Source Han Serif SC", "Noto Serif SC", "SimSun", Georgia, serif;
+  --kai: "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif SC", serif;
+}
+
+[data-theme="dark"] {
+  --bg: #14141a;
+  --bg-elev: #1d1d25;
+  --fg: #c8c8d2;
+  --fg-soft: #a0a0ad;
+  --muted: #6e6e7b;
+  --line: #2a2a34;
+  --accent: #6f92f5;
+  --accent-soft: rgba(111, 146, 245, 0.14);
+  --shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="sepia"] {
+  --bg: #f2e9d6;
+  --bg-elev: #faf3e3;
+  --fg: #463a29;
+  --fg-soft: #6b5c45;
+  --muted: #9b8b70;
+  --line: #e0d3b8;
+  --accent: #9a6b33;
+  --accent-soft: rgba(154, 107, 51, 0.12);
+  --shadow: 0 10px 40px rgba(90, 70, 40, 0.18);
+}
+
+/* ===== 基础 ===== */
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: inherit;
+}
+
+input,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+.app {
+  height: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ===== 通用按钮 ===== */
+.btn-primary {
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: opacity 0.15s;
+}
+.btn-primary:active {
+  opacity: 0.75;
+}
+.btn-primary[disabled] {
+  opacity: 0.5;
+}
+
+.btn-ghost {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--fg-soft);
+  font-size: 14px;
+  background: var(--bg-elev);
+}
+.btn-ghost:active {
+  opacity: 0.7;
+}
+
+.icon-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--fg-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon-btn:active {
+  background: var(--accent-soft);
+}
+
+/* ===== 遮罩与浮层 ===== */
+.mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 8, 14, 0.42);
+  z-index: 40;
+  animation: fade 0.18s ease;
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background: var(--bg-elev);
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--shadow);
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: rise 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* ===== 轻提示 ===== */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(32px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: rgba(20, 20, 28, 0.9);
+  color: #fff;
+  font-size: 13px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  z-index: 80;
+  max-width: 80vw;
+  text-align: center;
+  animation: fade 0.2s ease;
+}
+
+/* 滚动条（桌面端） */
+.scroller::-webkit-scrollbar {
+  width: 6px;
+}
+.scroller::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 3px;
+}
