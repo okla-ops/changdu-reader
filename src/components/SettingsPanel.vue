@@ -44,6 +44,22 @@ function applyEncoding() {
   }
 }
 
+/* 选背景氛围：渐变主题与背景图二选一，选主题就把图关掉 */
+function pickTheme(id) {
+  set('theme', id)
+  if (props.settings.texture) set('texture', '')
+}
+
+/* 选背景图：图是整页背景，纸太厚会把画挡没，所以顺手把卡片调透到这张图合适的浓度 */
+function pickTexture(x) {
+  if (props.settings.texture === x.id) {
+    set('texture', '')
+    return
+  }
+  set('texture', x.id)
+  if (Number(props.settings.cardAlpha) > 0.78) set('cardAlpha', x.card ?? 0.62)
+}
+
 /* 主题卡预览：直接用主题自己的背景层和字色，所见即所得 */
 function themeStyle(t) {
   return {
@@ -69,17 +85,20 @@ function paperChip(t) {
       </div>
 
       <div class="settings-body">
-        <!-- 背景氛围 -->
-        <p class="group-title">背景氛围</p>
+        <!-- 背景氛围：渐变纸面；选了下面的背景图就让位 -->
+        <div class="strip-head">
+          <span class="group-title inline">背景氛围</span>
+          <span class="strip-hint">渐变纸面 · 选背景图后不生效</span>
+        </div>
 
-        <div class="theme-strip">
+        <div class="theme-strip" :class="{ overridden: !!settings.texture }">
           <button
             v-for="t in THEMES"
             :key="t.id"
             class="theme-card"
             :class="{ on: settings.theme === t.id }"
             :style="themeStyle(t)"
-            @click="set('theme', t.id)"
+            @click="pickTheme(t.id)"
           >
             <span class="theme-top">
               <span class="theme-aa" :style="paperChip(t)">Aa</span>
@@ -88,10 +107,10 @@ function paperChip(t) {
           </button>
         </div>
 
-        <!-- 图纹：叠加在背景上的淡墨暗纹，再点一次取消 -->
+        <!-- 背景图：和上面的氛围二选一，选中的那张铺满整页；再点一次取消 -->
         <div class="strip-head">
-          <span class="group-title inline">图纹</span>
-          <span class="strip-hint">淡墨暗纹 · 压进纸里不抢字</span>
+          <span class="group-title inline">背景图</span>
+          <span class="strip-hint">整页铺一张画 · 与上方氛围二选一</span>
         </div>
 
         <div class="texture-strip">
@@ -110,11 +129,9 @@ function paperChip(t) {
             :key="x.id"
             class="tex-card"
             :class="{ on: settings.texture === x.id }"
-            @click="set('texture', settings.texture === x.id ? '' : x.id)"
+            @click="pickTexture(x)"
           >
-            <span class="tex-thumb" :style="{ backgroundImage: `url(backgrounds/${x.file})` }">
-              <span v-if="x.role === 'paper'" class="tex-tag">信笺</span>
-            </span>
+            <span class="tex-thumb" :style="{ backgroundImage: `url(backgrounds/${x.file})` }"></span>
             <span class="tex-name">{{ x.name }}</span>
           </button>
         </div>
@@ -124,7 +141,7 @@ function paperChip(t) {
           <input
             class="range"
             type="range"
-            min="0.45"
+            min="0.25"
             max="1"
             step="0.02"
             :value="settings.cardAlpha"
@@ -281,6 +298,11 @@ function paperChip(t) {
 }
 .theme-card.on {
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* 已经选了背景图：主题条淡下去，表示当前不生效 */
+.theme-strip.overridden {
+  opacity: 0.5;
 }
 
 .theme-top {
