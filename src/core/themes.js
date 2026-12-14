@@ -179,7 +179,7 @@ export const THEME_GROUPS = ['纸感', '自然', '时段', '艺术', '纯色']
 export const TEXTURES = [
   { id: 'plum', name: '折枝梅', role: 'paper', veil: 0.76, mode: 'light', file: 'plum.webp' },
   { id: 'bamboo', name: '竹影', role: 'paper', veil: 0.78, mode: 'light', file: 'bamboo.webp' },
-  { id: 'cloud', name: '云纹', role: 'page', mode: 'light', file: 'cloud.webp' },
+  { id: 'cloud', name: '云纹', role: 'page', wash: 0.44, mode: 'light', file: 'cloud.webp' },
   { id: 'swordsman', name: '剑客', role: 'paper', veil: 0.84, mode: 'light', file: 'swordsman.webp' },
   { id: 'night', name: '墨夜', role: 'page', mode: 'dark', file: 'night.webp' }
 ]
@@ -225,7 +225,7 @@ export function applyTheme(settings) {
   if (!tex || tex.role === 'paper') {
     root.style.setProperty('--bg-image', settings.pure ? t.bg : t.image || t.bg)
   } else {
-    const veil = dark ? 0.16 : 0.32
+    const veil = dark ? tex.washDark ?? 0.16 : tex.wash ?? 0.32
     const glow = dark
       ? 'radial-gradient(120% 62% at 50% 0%, rgba(255, 255, 255, 0.05), transparent 62%)'
       : 'radial-gradient(120% 62% at 50% 0%, rgba(255, 255, 255, 0.26), transparent 62%)'
