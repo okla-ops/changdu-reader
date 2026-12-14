@@ -1,40 +1,51 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
+import Welcome from './components/Welcome.vue'
 import Bookshelf from './components/Bookshelf.vue'
+import ImportPage from './components/ImportPage.vue'
 import Reader from './components/Reader.vue'
 import TocPanel from './components/TocPanel.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
+import BackupPanel from './components/BackupPanel.vue'
+import BottomNav from './components/BottomNav.vue'
 import { books, files, progress } from './core/storage'
 import { detectEncoding, decode } from './core/encoding'
 import { buildChapters, chapterParagraphs } from './core/chapter'
+import { applyTheme } from './core/themes'
 
 const SETTINGS_KEY = 'changdu:settings'
+const ENTERED_KEY = 'changdu:entered'
+const RECENT_KEY = 'changdu:recent'
+
 const DEFAULT_SETTINGS = {
   theme: 'paper',
   fontSize: 19,
   lineHeight: 1.95,
   pageWidth: 720,
-  fontFamily: 'serif'
+  fontFamily: 'serif',
+  cardAlpha: 0.9,
+  pure: false
 }
+
+/* 老版本的三套配色映射到新的氛围主题，避免升级后一片空白 */
+const THEME_MIGRATE = { paper: 'paper', sepia: 'parchment', dark: 'graphite' }
 
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS }
+    if (!raw) return { ...DEFAULT_SETTINGS }
+    const saved = JSON.parse(raw)
+    return {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      theme: THEME_MIGRATE[saved.theme] || saved.theme || 'paper'
+    }
   } catch (e) {
     return { ...DEFAULT_SETTINGS }
   }
 }
 
 const settings = reactive(loadSettings())
-
-const THEME_COLOR = { paper: '#f5f4ef', sepia: '#f1e7d3', dark: '#131317' }
-
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme
-  const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', THEME_COLOR[theme] || THEME_COLOR.paper)
-}
 
 watch(
   settings,
@@ -44,13 +55,15 @@ watch(
     } catch (e) {
       /* 隐私模式下写不进去，忽略 */
     }
-    applyTheme(settings.theme)
+    applyTheme(settings)
   },
   { deep: true }
 )
 
+const entered = ref(localStorage.getItem(ENTERED_KEY) === '1')
+const view = ref(entered.value ? 'shelf' : 'welcome')
+
 const shelf = ref([])
-const busy = ref(false)
 const book = ref(null)
 const text = ref('')
 const chapters = ref([])
@@ -58,13 +71,54 @@ const chapterIndex = ref(0)
 const restoreRatio = ref(0)
 const tocOpen = ref(false)
 const settingsOpen = ref(false)
+const backupOpen = ref(false)
 const toast = ref('')
+const recent = ref(loadRecent())
 
 let toastTimer = null
 function say(msg) {
   toast.value = msg
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (toast.value = ''), 2400)
+}
+
+function loadRecent() {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY)
+    const arr = raw ? JSON.parse(raw) : []
+    return Array.isArray(arr) ? arr.slice(0, 4) : []
+  } catch (e) {
+    return []
+  }
+}
+
+function stampText() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `今天 ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+function pushRecent(plan) {
+  const list = plan
+    .slice(0, 3)
+    .map((p) => ({ title: p.title, chapters: p.chapterCount || 0, time: stampText() }))
+    .concat(recent.value)
+    .slice(0, 4)
+  recent.value = list
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+  } catch (e) {
+    /* 忽略 */
+  }
+}
+
+function markEntered() {
+  entered.value = true
+  try {
+    localStorage.setItem(ENTERED_KEY, '1')
+  } catch (e) {
+    /* 忽略 */
+  }
 }
 
 function uid() {
@@ -103,44 +157,38 @@ const sections = computed(() => {
 
 const hasMore = computed(() => chapterIndex.value + 2 < chapters.value.length)
 
-async function onImport(fileList) {
-  const list = Array.from(fileList || [])
-  if (!list.length) return
-  busy.value = true
-  try {
-    for (const file of list) {
-      const buffer = await file.arrayBuffer()
-      const encoding = detectEncoding(buffer)
-      const full = decode(buffer, encoding)
-      if (!full.trim()) {
-        say(`《${file.name}》是空文件，已跳过`)
-        continue
-      }
-      const toc = buildChapters(full)
-      const id = uid()
-      await files.put(id, buffer)
-      await books.put({
-        id,
-        title: file.name.replace(/\.[^.]+$/, '') || '未命名',
-        fileName: file.name,
-        encoding,
-        byteLength: buffer.byteLength,
-        charCount: full.length,
-        chapterCount: toc.length,
-        toc,
-        addedAt: Date.now()
-      })
-    }
-    await loadShelf()
-    say(list.length > 1 ? `已导入 ${list.length} 本` : '已导入')
-  } catch (e) {
-    say('导入失败：' + (e.message || e))
-  } finally {
-    busy.value = false
+/* 导入页把解析好的书目交过来，这里统一写库 */
+async function commitImport(plan) {
+  const ids = []
+  for (const item of plan) {
+    const id = item.replaceId || uid()
+    if (item.replaceId) await progress.del(id)
+    await files.put(id, item.buffer)
+    await books.put({
+      id,
+      title: item.title,
+      fileName: item.fileName,
+      encoding: item.encoding,
+      byteLength: item.buffer.byteLength,
+      charCount: item.charCount,
+      chapterCount: item.chapterCount,
+      toc: item.toc,
+      addedAt: Date.now()
+    })
+    ids.push(id)
   }
+  await loadShelf()
+  pushRecent(plan)
+  return { count: ids.length, ids }
+}
+
+async function openById(id) {
+  const item = shelf.value.find((s) => s.id === id)
+  await onOpen(item || { id })
 }
 
 async function onOpen(item) {
+  if (!item || !item.id) return
   try {
     const meta = await books.get(item.id)
     if (!meta) return
@@ -165,9 +213,19 @@ async function onOpen(item) {
     book.value = meta
     tocOpen.value = false
     settingsOpen.value = false
+    backupOpen.value = false
+    view.value = 'reader'
   } catch (e) {
     say('打开失败：' + (e.message || e))
   }
+}
+
+/* 从头开始：清掉这本的进度再打开 */
+async function onOpenFresh(item) {
+  if (!item || !item.id) return
+  await progress.del(item.id)
+  await loadShelf()
+  await onOpen(item)
 }
 
 let saveTimer = null
@@ -206,6 +264,10 @@ async function closeBook() {
   book.value = null
   text.value = ''
   chapters.value = []
+  settingsOpen.value = false
+  tocOpen.value = false
+  view.value = 'shelf'
+  await loadShelf()
 }
 
 function advance() {
@@ -260,8 +322,36 @@ function updateSetting({ key, value }) {
   settings[key] = value
 }
 
+/* ===== 导航 ===== */
+function go(key) {
+  if (key === 'shelf') {
+    settingsOpen.value = false
+    backupOpen.value = false
+    view.value = 'shelf'
+  } else if (key === 'import') {
+    settingsOpen.value = false
+    backupOpen.value = false
+    view.value = 'import'
+  } else if (key === 'appearance') {
+    backupOpen.value = false
+    settingsOpen.value = true
+  } else if (key === 'backup') {
+    settingsOpen.value = false
+    backupOpen.value = true
+  }
+}
+
+const navActive = computed(() => {
+  if (settingsOpen.value) return 'appearance'
+  if (backupOpen.value) return 'backup'
+  if (view.value === 'import') return 'import'
+  return 'shelf'
+})
+
+const showNav = computed(() => view.value === 'shelf' || view.value === 'import')
+
 onMounted(async () => {
-  applyTheme(settings.theme)
+  applyTheme(settings)
   try {
     await loadShelf()
   } catch (e) {
@@ -271,24 +361,43 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="app" :data-theme="settings.theme">
+  <div class="app">
+    <Welcome
+      v-if="view === 'welcome'"
+      @import="markEntered(); view = 'import'"
+      @shelf="markEntered(); view = 'shelf'"
+      @backup="markEntered(); view = 'shelf'; backupOpen = true"
+    />
+
     <Bookshelf
-      v-if="!book"
+      v-else-if="view === 'shelf'"
       :items="shelf"
-      :busy="busy"
-      @import="onImport"
+      @import="view = 'import'"
       @open="onOpen"
+      @open-fresh="onOpenFresh"
       @remove="onRemove"
+      @backup="backupOpen = true"
+      @settings="settingsOpen = true"
       @toast="say"
-      @refresh="loadShelf"
+    />
+
+    <ImportPage
+      v-else-if="view === 'import'"
+      :items="shelf"
+      :recent="recent"
+      :commit="commitImport"
+      @back="view = 'shelf'"
+      @open="openById"
+      @toast="say"
+      @done="loadShelf"
     />
 
     <Reader
       v-else
-      :key="book.id + ':' + book.encoding"
+      :key="book ? book.id + ':' + book.encoding : 'reader'"
       :sections="sections"
       :settings="settings"
-      :book-title="book.title"
+      :book-title="book ? book.title : ''"
       :has-more="hasMore"
       :total-chapters="chapters.length"
       :restore-ratio="restoreRatio"
@@ -299,6 +408,8 @@ onMounted(async () => {
       @progress="onProgress"
     />
 
+    <BottomNav v-if="showNav" :active="navActive" @nav="go" />
+
     <TocPanel
       v-if="tocOpen && book"
       :chapters="chapters"
@@ -308,12 +419,21 @@ onMounted(async () => {
     />
 
     <SettingsPanel
-      v-if="settingsOpen && book"
+      v-if="settingsOpen"
       :settings="settings"
-      :encoding="book.encoding"
+      :encoding="book ? book.encoding : ''"
+      :has-book="!!book"
       @update="updateSetting"
       @reencode="onReencode"
       @close="settingsOpen = false"
+    />
+
+    <BackupPanel
+      v-if="backupOpen"
+      :items="shelf"
+      @close="backupOpen = false"
+      @toast="say"
+      @done="loadShelf"
     />
 
     <div v-if="toast" class="toast">{{ toast }}</div>
