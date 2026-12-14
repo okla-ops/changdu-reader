@@ -4,3 +4,6 @@ dist/
 *.local
 .vscode/
 .idea/
+
+# 由 scripts/fetch-backgrounds.mjs 在 dev/build 前拉取
+public/backgrounds/

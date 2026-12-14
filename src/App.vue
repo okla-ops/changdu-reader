@@ -19,6 +19,7 @@ const RECENT_KEY = 'changdu:recent'
 
 const DEFAULT_SETTINGS = {
   theme: 'paper',
+  texture: '',
   fontSize: 19,
   lineHeight: 1.95,
   pageWidth: 720,

@@ -6,9 +6,12 @@
   "description": "长读 · 浏览器里的本地长文本阅读器",
   "scripts": {
     "dev": "vite",
+    "predev": "node scripts/fetch-backgrounds.mjs",
     "build": "vite build",
+    "prebuild": "node scripts/fetch-backgrounds.mjs",
     "preview": "vite preview --host",
     "icons": "node scripts/gen-icons.mjs",
+    "backgrounds": "node scripts/fetch-backgrounds.mjs",
     "test": "node scripts/selftest.mjs"
   },
   "dependencies": {
@@ -16,6 +19,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
+    "sharp": "^0.35.6",
     "vite": "^5.4.11"
   }
 }

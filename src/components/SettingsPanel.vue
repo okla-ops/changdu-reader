@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { THEMES, rgba } from '../core/themes'
+import { THEMES, TEXTURES, rgba } from '../core/themes'
 
 const props = defineProps({
   settings: { type: Object, required: true },
@@ -85,6 +85,37 @@ function paperChip(t) {
               <span class="theme-aa" :style="paperChip(t)">Aa</span>
             </span>
             <span class="theme-name">{{ t.name }}</span>
+          </button>
+        </div>
+
+        <!-- 图纹：叠加在背景上的淡墨暗纹，再点一次取消 -->
+        <div class="strip-head">
+          <span class="group-title inline">图纹</span>
+          <span class="strip-hint">淡墨暗纹 · 压进纸里不抢字</span>
+        </div>
+
+        <div class="texture-strip">
+          <button
+            class="tex-card"
+            :class="{ on: !settings.texture }"
+            @click="set('texture', '')"
+          >
+            <span class="tex-thumb none">
+              <span class="tex-slash"></span>
+            </span>
+            <span class="tex-name">无</span>
+          </button>
+          <button
+            v-for="x in TEXTURES"
+            :key="x.id"
+            class="tex-card"
+            :class="{ on: settings.texture === x.id }"
+            @click="set('texture', settings.texture === x.id ? '' : x.id)"
+          >
+            <span class="tex-thumb" :style="{ backgroundImage: `url(backgrounds/${x.file})` }">
+              <span v-if="x.role === 'paper'" class="tex-tag">信笺</span>
+            </span>
+            <span class="tex-name">{{ x.name }}</span>
           </button>
         </div>
 
@@ -274,6 +305,108 @@ function paperChip(t) {
   letter-spacing: 0.04em;
   text-align: center;
   opacity: 0.92;
+}
+
+/* ===== 图纹条 ===== */
+.strip-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.group-title.inline {
+  margin-bottom: 6px;
+}
+
+.strip-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.texture-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 0 10px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.texture-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tex-card {
+  flex: none;
+  width: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  scroll-snap-align: start;
+}
+
+.tex-thumb {
+  width: 68px;
+  height: 86px;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  transition: border-color 0.16s, transform 0.16s var(--ease), box-shadow 0.16s;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.tex-tag {
+  margin-bottom: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: rgba(28, 26, 22, 0.42);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.tex-thumb.none {
+  background: var(--bg-elev);
+  position: relative;
+}
+
+.tex-slash {
+  width: 1px;
+  height: 96px;
+  background: var(--line);
+  transform: rotate(38deg);
+}
+
+.tex-card:active .tex-thumb {
+  transform: scale(0.96);
+}
+
+.tex-card.on .tex-thumb {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.tex-name {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--fg-soft);
+  white-space: nowrap;
+}
+
+.tex-card.on .tex-name {
+  color: var(--accent);
 }
 
 /* ===== 行 ===== */

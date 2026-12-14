@@ -1,0 +1,74 @@
+/* 拉取图纹素材到 public/backgrounds/ 并压成手机尺寸的 WebP
+ *
+ * 为什么不在仓库里直接放 webp：这条推送链路只能送文本，二进制进不来。
+ * 所以图放在源站，dev/build 前拉一次，已经压好的就跳过：
+ *  - 本机跑过一次之后完全离线可用
+ *  - CI 每次构建会拉一遍（GitHub Actions 可以出网），产物里就带上图
+ *  - 拉取或压缩失败不阻断构建，只告警：没有图时界面退回纯色/渐变纸面
+ *
+ * 压缩参数按「能看清纹路、又不能让首屏变重」定：720 宽、单张 8–37KB。
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import url from 'node:url'
+
+const here = path.dirname(url.fileURLToPath(import.meta.url))
+const outDir = path.resolve(here, '..', 'public', 'backgrounds')
+
+const BACKGROUNDS = [
+  { id: 'plum', url: 'https://aka.doubaocdn.com/s/UkuA490V94', width: 720, quality: 68, budget: 26 },
+  { id: 'bamboo', url: 'https://aka.doubaocdn.com/s/jp5pW7VodP', width: 720, quality: 68, budget: 30 },
+  { id: 'swordsman', url: 'https://aka.doubaocdn.com/s/DWILl1uydv', width: 720, quality: 68, budget: 26 },
+  { id: 'night', url: 'https://aka.doubaocdn.com/s/ifXCiMCnen', width: 720, quality: 66, budget: 26 },
+  { id: 'cloud', url: 'https://aka.doubaocdn.com/s/hI7g9hwkbn', width: 720, quality: 60, budget: 42, gray: true }
+]
+
+const force = process.argv.includes('--force')
+
+let sharp = null
+try {
+  sharp = (await import('sharp')).default
+} catch (e) {
+  console.warn('[backgrounds] 没有 sharp，将直接保存原图（体积偏大）')
+}
+
+fs.mkdirSync(outDir, { recursive: true })
+
+let ok = 0
+let skipped = 0
+let failed = 0
+
+for (const bg of BACKGROUNDS) {
+  const target = path.join(outDir, bg.id + '.webp')
+  if (!force && fs.existsSync(target) && fs.statSync(target).size > 2048) {
+    skipped += 1
+    continue
+  }
+  try {
+    const res = await fetch(bg.url)
+    if (!res.ok) throw new Error('HTTP ' + res.status)
+    const raw = Buffer.from(await res.arrayBuffer())
+    if (raw.length < 2048) throw new Error('返回内容过小')
+
+    let out = raw
+    if (sharp) {
+      let pipe = sharp(raw).resize({ width: bg.width, withoutEnlargement: true })
+      if (bg.gray) pipe = pipe.modulate({ saturation: 0.18, brightness: 1.04 })
+      let q = bg.quality
+      // 逐档降质量直到进入预算，保证单张不至于过重
+      for (;;) {
+        out = await pipe.webp({ quality: q, effort: 6 }).toBuffer()
+        if (out.length <= bg.budget * 1024 || q <= 42) break
+        q -= 5
+      }
+    }
+    fs.writeFileSync(target, out)
+    ok += 1
+    console.log(`[backgrounds] ${bg.id} ${(out.length / 1024).toFixed(1)}KB`)
+  } catch (e) {
+    failed += 1
+    console.warn(`[backgrounds] ${bg.id} 失败：${e.message || e}（界面退回纯色纸面）`)
+  }
+}
+
+console.log(`[backgrounds] 新增 ${ok}，已存在 ${skipped}，失败 ${failed}`)
