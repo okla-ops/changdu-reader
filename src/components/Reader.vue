@@ -20,6 +20,9 @@ const currentChapter = ref(0)
 
 let lastTop = 0
 let rafId = 0
+let downX = 0
+let downY = 0
+let downAt = 0
 
 const FONT_STACK = {
   serif: 'var(--serif)',
@@ -33,6 +36,17 @@ const paperStyle = computed(() => ({
   lineHeight: String(props.settings.lineHeight),
   fontFamily: FONT_STACK[props.settings.fontFamily] || FONT_STACK.serif
 }))
+
+const currentTitle = computed(() => {
+  const sec = props.sections.find((s) => s.i === currentChapter.value)
+  return sec ? sec.title : ''
+})
+
+const remaining = computed(() => {
+  const last = props.sections[props.sections.length - 1]
+  if (!last) return 0
+  return Math.max(0, props.totalChapters - (last.i + 1))
+})
 
 function setSec(k, el) {
   sectionEls[k] = el
@@ -62,13 +76,13 @@ function measure() {
   return { index: props.sections[k].i, ratio, k }
 }
 
-function report(force) {
+function report() {
   const m = measure()
   if (!m) return
   currentChapter.value = m.index
   const pct = Math.min(100, Math.max(0, ((m.index + m.ratio) / Math.max(1, props.totalChapters)) * 100))
   posPct.value = Math.round(pct)
-  if (force || true) emit('progress', { index: m.index, ratio: m.ratio })
+  emit('progress', { index: m.index, ratio: m.ratio })
 }
 
 function onScroll() {
@@ -81,8 +95,23 @@ function onScroll() {
     if (top > lastTop + 8 && top > 90) chromeHidden.value = true
     else if (top < lastTop - 8) chromeHidden.value = false
     lastTop = top
-    report(false)
+    report()
   })
+}
+
+/* 轻点正文：呼出 / 收起上下栏（移动阅读器习惯） */
+function onDown(e) {
+  downX = e.clientX
+  downY = e.clientY
+  downAt = Date.now()
+}
+
+function onUp(e) {
+  const moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY)
+  if (moved > 12 || Date.now() - downAt > 320) return
+  const sel = window.getSelection()
+  if (sel && String(sel).length) return
+  chromeHidden.value = !chromeHidden.value
 }
 
 function scrollToSection(k) {
@@ -101,7 +130,7 @@ onMounted(async () => {
     const t = topOf(first)
     sc.scrollTop = t + props.restoreRatio * first.offsetHeight
     lastTop = sc.scrollTop
-    report(true)
+    report()
   })
 })
 
@@ -120,7 +149,7 @@ watch(
     }
     lastTop = sc.scrollTop
     chromeHidden.value = false
-    report(true)
+    report()
   }
 )
 
@@ -131,16 +160,30 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="reader">
+    <div class="veil top" :class="{ hide: chromeHidden }"></div>
+
     <header class="bar top" :class="{ hide: chromeHidden }">
-      <button class="icon-btn" @click="$emit('back')">‹ 书架</button>
+      <button class="icon-btn" aria-label="返回书架" @click="$emit('back')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </button>
       <span class="bar-title">{{ bookTitle }}</span>
-      <div class="bar-right">
-        <button class="icon-btn" @click="$emit('toc')">目录</button>
-        <button class="icon-btn" @click="$emit('settings')">Aa</button>
-      </div>
+      <button class="icon-btn" aria-label="目录" @click="$emit('toc')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h10" />
+        </svg>
+      </button>
+      <button class="icon-btn aa" aria-label="阅读设置" @click="$emit('settings')">Aa</button>
     </header>
 
-    <div ref="scrollerEl" class="scroller" @scroll.passive="onScroll">
+    <div
+      ref="scrollerEl"
+      class="scroller"
+      @scroll.passive="onScroll"
+      @pointerdown="onDown"
+      @pointerup="onUp"
+    >
       <article class="paper" :style="paperStyle">
         <section v-for="(sec, k) in sections" :key="sec.i" :ref="(el) => setSec(k, el)" class="chapter">
           <h2 class="chapter-title">{{ sec.title }}</h2>
@@ -148,17 +191,24 @@ onBeforeUnmount(() => {
         </section>
 
         <div class="tail">
-          <button v-if="hasMore" class="btn-ghost" @click="$emit('advance')">继续下一章</button>
-          <p v-else class="tail-end">已经读到最后一章</p>
+          <template v-if="hasMore">
+            <button class="btn-ghost" @click="$emit('advance')">继续下一章</button>
+            <p class="tail-hint">后面还有 {{ remaining }} 章</p>
+          </template>
+          <p v-else class="tail-end">全书读完</p>
         </div>
       </article>
     </div>
 
     <footer class="bar bottom" :class="{ hide: chromeHidden }">
-      <span class="pos">{{ currentChapter + 1 }} / {{ totalChapters }}</span>
+      <div class="bar-row">
+        <span class="ch-name">{{ currentTitle || '正在阅读' }}</span>
+        <span class="pos">{{ posPct }}%</span>
+      </div>
       <span class="track"><i :style="{ width: posPct + '%' }"></i></span>
-      <span class="pos">{{ posPct }}%</span>
     </footer>
+
+    <div class="veil bottom" :class="{ hide: chromeHidden }"></div>
   </div>
 </template>
 
@@ -176,49 +226,92 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
+  padding: calc(58px + env(safe-area-inset-top)) 0 calc(78px + env(safe-area-inset-bottom));
 }
 
 .paper {
   margin: 0 auto;
-  padding: calc(58px + env(safe-area-inset-top)) 22px calc(72px + env(safe-area-inset-bottom));
+  padding: 0 22px;
   color: var(--fg);
+  letter-spacing: 0.012em;
 }
 
 .chapter-title {
   font-family: var(--serif);
-  font-size: 1.18em;
+  font-size: 1.24em;
   font-weight: 600;
-  line-height: 1.6;
-  margin: 2.2em 0 1.1em;
+  line-height: 1.5;
+  margin: 2.2em 0 1.2em;
   text-align: center;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+}
+
+.chapter-title::after {
+  content: '';
+  display: block;
+  width: 26px;
+  height: 1px;
+  margin: 0.72em auto 0;
+  background: var(--line);
 }
 
 .chapter:first-child .chapter-title {
-  margin-top: 0.6em;
+  margin-top: 0.4em;
 }
 
 .para {
-  margin: 0 0 0.85em;
+  margin: 0 0 0.8em;
   text-indent: 2em;
   text-align: justify;
+  text-justify: inter-ideograph;
   word-break: break-word;
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .tail {
-  margin: 2.4em 0 1em;
+  margin: 2.6em 0 1.4em;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 
+.tail-hint,
 .tail-end {
-  font-size: 0.82em;
-  color: var(--muted);
   margin: 0;
+  font-size: 0.78em;
+  color: var(--muted);
+  letter-spacing: 0.04em;
 }
 
 /* ===== 上下两条栏 ===== */
+.veil {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 9;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.veil.top {
+  top: 0;
+  height: calc(64px + env(safe-area-inset-top));
+  background: linear-gradient(to bottom, var(--bg) 58%, transparent);
+}
+
+.veil.bottom {
+  bottom: 0;
+  height: calc(74px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg) 58%, transparent);
+}
+
+.veil.hide {
+  opacity: 0;
+}
+
 .bar {
   position: absolute;
   left: 0;
@@ -226,23 +319,40 @@ onBeforeUnmount(() => {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 8px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  transition: transform 0.24s ease, opacity 0.24s ease;
+  backdrop-filter: blur(var(--chrome-blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--chrome-blur)) saturate(1.4);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  transition: transform 0.26s var(--ease), opacity 0.2s ease;
 }
 
 .bar.top {
   top: 0;
-  padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
-  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  padding: calc(6px + env(safe-area-inset-top)) 6px 6px;
 }
 
 .bar.bottom {
   bottom: 0;
-  padding: 8px 18px calc(8px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 9px 22px calc(9px + env(safe-area-inset-bottom));
+}
+
+.bar.top::after,
+.bar.bottom::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line-soft);
+}
+.bar.top::after {
+  bottom: 0;
+}
+.bar.bottom::before {
+  top: 0;
 }
 
 .bar.hide {
@@ -263,28 +373,50 @@ onBeforeUnmount(() => {
   min-width: 0;
   text-align: center;
   font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--fg-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.aa {
+  font-family: var(--serif);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+
+.bar-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 17px;
+}
+
+.ch-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
   color: var(--fg-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.bar-right {
-  display: flex;
-  gap: 2px;
-}
-
 .pos {
+  flex: none;
   font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  letter-spacing: 0.04em;
 }
 
 .track {
-  flex: 1;
-  height: 2px;
-  border-radius: 2px;
+  height: 3px;
+  border-radius: 999px;
   background: var(--line);
   overflow: hidden;
 }
@@ -292,8 +424,8 @@ onBeforeUnmount(() => {
 .track i {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: var(--accent);
-  border-radius: 2px;
-  transition: width 0.25s ease;
+  transition: width 0.25s var(--ease);
 }
 </style>
