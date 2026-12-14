@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="reader">
-    <div class="veil top" :class="{ hide: chromeHidden }"></div>
+    <div class="edge top" :class="{ hide: chromeHidden }"></div>
 
     <header class="bar top" :class="{ hide: chromeHidden }">
       <button class="icon-btn" aria-label="返回书架" @click="$emit('back')">
@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
       @pointerdown="onDown"
       @pointerup="onUp"
     >
-      <article class="paper" :style="paperStyle">
+      <article class="card" :style="paperStyle">
         <section v-for="(sec, k) in sections" :key="sec.i" :ref="(el) => setSec(k, el)" class="chapter">
           <h2 class="chapter-title">{{ sec.title }}</h2>
           <p v-for="(p, pi) in sec.paragraphs" :key="pi" class="para">{{ p }}</p>
@@ -208,17 +208,20 @@ onBeforeUnmount(() => {
       <span class="track"><i :style="{ width: posPct + '%' }"></i></span>
     </footer>
 
-    <div class="veil bottom" :class="{ hide: chromeHidden }"></div>
+    <div class="edge bottom" :class="{ hide: chromeHidden }"></div>
   </div>
 </template>
 
 <style scoped>
 .reader {
   position: relative;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: var(--bg-image);
+  background-attachment: fixed;
+  transition: background 0.4s ease;
 }
 
 .scroller {
@@ -226,22 +229,29 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  padding: calc(58px + env(safe-area-inset-top)) 0 calc(78px + env(safe-area-inset-bottom));
+  padding: calc(64px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom));
 }
 
-.paper {
+/* 正文卡片：半透明纸 + 毛玻璃，背景氛围能透上来一点，但打字不费眼 */
+.card {
   margin: 0 auto;
-  padding: 0 22px;
+  padding: 26px 22px 30px;
+  border-radius: 20px;
+  background: var(--paper-bg);
+  border: 1px solid var(--line-soft);
+  box-shadow: 0 16px 40px -30px rgba(24, 28, 40, 0.55);
+  backdrop-filter: blur(var(--paper-blur)) saturate(1.05);
+  -webkit-backdrop-filter: blur(var(--paper-blur)) saturate(1.05);
   color: var(--fg);
   letter-spacing: 0.012em;
 }
 
 .chapter-title {
   font-family: var(--serif);
-  font-size: 1.24em;
+  font-size: 1.2em;
   font-weight: 600;
   line-height: 1.5;
-  margin: 2.2em 0 1.2em;
+  margin: 2em 0 1.1em;
   text-align: center;
   letter-spacing: 0.06em;
   color: var(--fg);
@@ -250,14 +260,14 @@ onBeforeUnmount(() => {
 .chapter-title::after {
   content: '';
   display: block;
-  width: 26px;
+  width: 24px;
   height: 1px;
-  margin: 0.72em auto 0;
+  margin: 0.7em auto 0;
   background: var(--line);
 }
 
 .chapter:first-child .chapter-title {
-  margin-top: 0.4em;
+  margin-top: 0.2em;
 }
 
 .para {
@@ -271,7 +281,7 @@ onBeforeUnmount(() => {
 }
 
 .tail {
-  margin: 2.6em 0 1.4em;
+  margin: 2.4em 0 0.4em;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -287,28 +297,26 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 上下两条栏 ===== */
-.veil {
+/* 文字滚到栏底下时用一小段渐隐过渡，避免半个字被硬切 */
+.edge {
   position: absolute;
   left: 0;
   right: 0;
+  height: 30px;
   z-index: 9;
   pointer-events: none;
   transition: opacity 0.2s ease;
 }
-
-.veil.top {
-  top: 0;
-  height: calc(64px + env(safe-area-inset-top));
-  background: linear-gradient(to bottom, var(--bg) 58%, transparent);
+.edge.top {
+  top: calc(54px + env(safe-area-inset-top));
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 96%, transparent), transparent);
 }
-
-.veil.bottom {
-  bottom: 0;
-  height: calc(74px + env(safe-area-inset-bottom));
-  background: linear-gradient(to top, var(--bg) 58%, transparent);
+.edge.bottom {
+  bottom: calc(58px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent), transparent);
 }
-
-.veil.hide {
+.edge.top.hide,
+.edge.bottom.hide {
   opacity: 0;
 }
 
@@ -319,16 +327,16 @@ onBeforeUnmount(() => {
   z-index: 10;
   display: flex;
   align-items: center;
-  backdrop-filter: blur(var(--chrome-blur)) saturate(1.4);
-  -webkit-backdrop-filter: blur(var(--chrome-blur)) saturate(1.4);
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
   transition: transform 0.26s var(--ease), opacity 0.2s ease;
 }
 
 .bar.top {
   top: 0;
   gap: 2px;
-  padding: calc(6px + env(safe-area-inset-top)) 6px 6px;
+  padding: calc(8px + env(safe-area-inset-top)) 8px 8px;
 }
 
 .bar.bottom {
@@ -336,7 +344,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: stretch;
   gap: 7px;
-  padding: 9px 22px calc(9px + env(safe-area-inset-bottom));
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom));
 }
 
 .bar.top::after,
@@ -372,7 +380,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   text-align: center;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--fg-soft);
