@@ -1,18 +1,14 @@
 <script setup>
 import { ref } from 'vue'
+import { THEMES, rgba } from '../core/themes'
 
 const props = defineProps({
   settings: { type: Object, required: true },
-  encoding: { type: String, default: 'utf-8' }
+  encoding: { type: String, default: '' },
+  hasBook: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['update', 'reencode', 'close'])
-
-const THEMES = [
-  { id: 'paper', label: '纸白', bg: '#f5f4ef', fg: '#1f1f26' },
-  { id: 'sepia', label: '护眼', bg: '#f1e7d3', fg: '#423524' },
-  { id: 'dark', label: '夜间', bg: '#131317', fg: '#d2d2da' }
-]
 
 const FONTS = [
   { id: 'serif', label: '宋体', css: 'var(--serif)' },
@@ -28,7 +24,7 @@ const ENCODING_LABELS = {
   big5: 'Big5（繁体）'
 }
 
-const pickedEncoding = ref(props.encoding)
+const pickedEncoding = ref(props.encoding || 'utf-8')
 
 function set(key, value) {
   emit('update', { key, value })
@@ -47,6 +43,19 @@ function applyEncoding() {
     emit('close')
   }
 }
+
+/* 主题卡预览：直接用主题自己的背景层和字色，所见即所得 */
+function themeStyle(t) {
+  return {
+    background: t.image || t.bg,
+    color: t.ink,
+    borderColor: props.settings.theme === t.id ? t.accent : 'transparent'
+  }
+}
+
+function paperChip(t) {
+  return { background: rgba(t.paper, 0.92) }
+}
 </script>
 
 <template>
@@ -55,11 +64,58 @@ function applyEncoding() {
     <div class="sheet">
       <div class="sheet-grabber"></div>
       <div class="sheet-head">
-        <span class="sheet-title">阅读设置</span>
+        <span class="sheet-title">{{ hasBook ? '阅读设置' : '阅读外观' }}</span>
         <button class="btn-done" @click="$emit('close')">完成</button>
       </div>
 
       <div class="settings-body">
+        <!-- 背景氛围 -->
+        <p class="group-title">背景氛围</p>
+
+        <div class="theme-strip">
+          <button
+            v-for="t in THEMES"
+            :key="t.id"
+            class="theme-card"
+            :class="{ on: settings.theme === t.id }"
+            :style="themeStyle(t)"
+            @click="set('theme', t.id)"
+          >
+            <span class="theme-top">
+              <span class="theme-aa" :style="paperChip(t)">Aa</span>
+            </span>
+            <span class="theme-name">{{ t.name }}</span>
+          </button>
+        </div>
+
+        <div class="row">
+          <span class="label">卡片</span>
+          <input
+            class="range"
+            type="range"
+            min="0.45"
+            max="1"
+            step="0.02"
+            :value="settings.cardAlpha"
+            @input="set('cardAlpha', Number($event.target.value))"
+          />
+          <span class="value">{{ Math.round(settings.cardAlpha * 100) }}%</span>
+        </div>
+
+        <div class="row">
+          <span class="label wide-inline">纯净阅读</span>
+          <span class="row-hint">关掉背景层，只留纯纸面</span>
+          <button
+            class="switch"
+            :class="{ on: settings.pure }"
+            role="switch"
+            :aria-checked="settings.pure"
+            @click="set('pure', !settings.pure)"
+          >
+            <i></i>
+          </button>
+        </div>
+
         <!-- 排版 -->
         <p class="group-title">排版</p>
 
@@ -107,26 +163,6 @@ function applyEncoding() {
           <span class="value">{{ settings.pageWidth }}</span>
         </div>
 
-        <!-- 外观 -->
-        <p class="group-title">外观</p>
-
-        <div class="row block">
-          <span class="label wide">主题</span>
-          <div class="themes">
-            <button
-              v-for="t in THEMES"
-              :key="t.id"
-              class="theme-card"
-              :class="{ on: settings.theme === t.id }"
-              :style="{ background: t.bg, color: t.fg }"
-              @click="set('theme', t.id)"
-            >
-              <span class="theme-aa">Aa</span>
-              <span class="theme-label">{{ t.label }}</span>
-            </button>
-          </div>
-        </div>
-
         <div class="row block">
           <span class="label wide">字体</span>
           <div class="chips">
@@ -144,23 +180,25 @@ function applyEncoding() {
         </div>
 
         <!-- 文本 -->
-        <p class="group-title">文本</p>
+        <template v-if="hasBook">
+          <p class="group-title">文本</p>
 
-        <div class="row block enc">
-          <span class="label wide">编码</span>
-          <div class="enc-line">
-            <select v-model="pickedEncoding" class="select">
-              <option value="utf-8">UTF-8</option>
-              <option value="gb18030">GBK / GB18030</option>
-              <option value="utf-16le">UTF-16 LE</option>
-              <option value="big5">Big5（繁体）</option>
-            </select>
-            <button class="btn-ghost small" @click="applyEncoding">重新解码</button>
+          <div class="row block enc">
+            <span class="label wide">编码</span>
+            <div class="enc-line">
+              <select v-model="pickedEncoding" class="select">
+                <option value="utf-8">UTF-8</option>
+                <option value="gb18030">GBK / GB18030</option>
+                <option value="utf-16le">UTF-16 LE</option>
+                <option value="big5">Big5（繁体）</option>
+              </select>
+              <button class="btn-ghost small" @click="applyEncoding">重新解码</button>
+            </div>
+            <p class="hint">
+              当前按 {{ ENCODING_LABELS[encoding] || encoding }} 解码。出现乱码时换一种再试，会重建目录。
+            </p>
           </div>
-          <p class="hint">
-            当前按 {{ ENCODING_LABELS[encoding] || encoding }} 解码。出现乱码时换一种再试，会重建目录。
-          </p>
-        </div>
+        </template>
       </div>
     </div>
   </div>
@@ -168,23 +206,82 @@ function applyEncoding() {
 
 <style scoped>
 .settings-body {
-  padding: 6px 22px calc(22px + env(safe-area-inset-bottom));
+  padding: 4px 20px calc(22px + env(safe-area-inset-bottom));
   overflow-y: auto;
 }
 
 .group-title {
-  margin: 18px 0 2px;
-  font-size: 11px;
+  margin: 18px 0 4px;
+  font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.16em;
   color: var(--muted);
 }
 
+/* ===== 背景主题条 ===== */
+.theme-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 0 10px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.theme-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.theme-card {
+  flex: none;
+  width: 82px;
+  height: 104px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  padding: 8px 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  scroll-snap-align: start;
+  transition: border-color 0.16s, transform 0.16s var(--ease), box-shadow 0.16s;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+.theme-card:active {
+  transform: scale(0.97);
+}
+.theme-card.on {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.theme-top {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.theme-aa {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.theme-name {
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  opacity: 0.92;
+}
+
+/* ===== 行 ===== */
 .row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 13px 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -197,7 +294,7 @@ function applyEncoding() {
 }
 
 .label {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--fg-soft);
   width: 40px;
   flex: none;
@@ -209,6 +306,18 @@ function applyEncoding() {
   margin-bottom: 10px;
 }
 
+.label.wide-inline {
+  width: auto;
+}
+
+.row-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* ===== 滑块 ===== */
 .range {
   flex: 1;
   min-width: 0;
@@ -243,14 +352,14 @@ function applyEncoding() {
 
 .step {
   flex: none;
-  width: 40px;
-  height: 30px;
+  width: 38px;
+  height: 28px;
   border-radius: 8px;
   border: 1px solid var(--line);
   font-family: var(--serif);
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--fg-soft);
-  background: var(--bg);
+  background: transparent;
 }
 .step:active {
   background: var(--accent-soft);
@@ -262,48 +371,38 @@ function applyEncoding() {
   width: 38px;
   flex: none;
   text-align: right;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* 主题卡片 */
-.themes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+/* ===== 开关 ===== */
+.switch {
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--line);
+  padding: 3px;
+  transition: background 0.2s;
+}
+.switch i {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s var(--ease);
+}
+.switch.on {
+  background: var(--accent);
+}
+.switch.on i {
+  transform: translateX(18px);
 }
 
-.theme-card {
-  height: 62px;
-  border-radius: 12px;
-  border: 1.5px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  transition: border-color 0.16s, transform 0.16s var(--ease);
-}
-
-.theme-card.on {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.theme-aa {
-  font-family: var(--serif);
-  font-size: 18px;
-  line-height: 1;
-}
-
-.theme-label {
-  font-size: 11px;
-  opacity: 0.7;
-  letter-spacing: 0.04em;
-}
-
-/* 字体 */
+/* ===== 字体 ===== */
 .chips {
   display: flex;
   gap: 10px;
@@ -316,7 +415,7 @@ function applyEncoding() {
   border: 1px solid var(--line);
   font-size: 14px;
   color: var(--fg-soft);
-  background: var(--bg);
+  background: transparent;
   transition: border-color 0.16s, color 0.16s, background 0.16s;
 }
 
@@ -327,7 +426,7 @@ function applyEncoding() {
   font-weight: 600;
 }
 
-/* 编码 */
+/* ===== 编码 ===== */
 .enc-line {
   display: flex;
   gap: 10px;
@@ -341,22 +440,23 @@ function applyEncoding() {
   padding: 0 12px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: transparent;
   color: var(--fg);
-  font-size: 14px;
+  font-size: 13.5px;
   appearance: none;
 }
 
 .btn-ghost.small {
   height: 40px;
   padding: 0 16px;
-  font-size: 13px;
+  font-size: 12.5px;
   flex: none;
+  background: transparent;
 }
 
 .hint {
   margin: 10px 0 0;
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.75;
   color: var(--muted);
 }
