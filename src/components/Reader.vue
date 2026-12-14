@@ -232,12 +232,18 @@ onBeforeUnmount(() => {
   padding: calc(64px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom));
 }
 
-/* 正文卡片：半透明纸 + 毛玻璃，背景氛围能透上来一点，但打字不费眼 */
+/* 正文卡片：半透明纸 + 毛玻璃，背景氛围能透上来一点，但打字不费眼。
+   选了「信笺」类图纹时，--card-image 会把淡墨画压进卡片里当水印 */
 .card {
   margin: 0 auto;
   padding: 26px 22px 30px;
   border-radius: 20px;
-  background: var(--paper-bg);
+  background-color: var(--paper-bg);
+  background-image: var(--card-image, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
   border: 1px solid var(--line-soft);
   box-shadow: 0 16px 40px -30px rgba(24, 28, 40, 0.55);
   backdrop-filter: blur(var(--paper-blur)) saturate(1.05);

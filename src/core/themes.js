@@ -170,6 +170,29 @@ export const THEMES = [
 
 export const THEME_GROUPS = ['纸感', '自然', '时段', '艺术', '纯色']
 
+/* 图纹素材：叠在纸面上的淡墨暗纹，不是照片墙。
+ * 两种落法：
+ *  - page  ：整页水洗，纹理均匀铺满（竹林影、卷云、夜色）
+ *  - paper ：信笺水印，压进正文卡片里（有构图主体的画，整页铺会被卡片切碎）
+ * 都是 WebP 静态资源（720 宽，单张 8–37KB，总共约 90KB），离线可用。
+ */
+export const TEXTURES = [
+  { id: 'plum', name: '折枝梅', role: 'paper', veil: 0.76, mode: 'light', file: 'plum.webp' },
+  { id: 'bamboo', name: '竹影', role: 'paper', veil: 0.78, mode: 'light', file: 'bamboo.webp' },
+  { id: 'cloud', name: '云纹', role: 'page', mode: 'light', file: 'cloud.webp' },
+  { id: 'swordsman', name: '剑客', role: 'paper', veil: 0.84, mode: 'light', file: 'swordsman.webp' },
+  { id: 'night', name: '墨夜', role: 'page', mode: 'dark', file: 'night.webp' }
+]
+
+export function getTexture(id) {
+  return TEXTURES.find((t) => t.id === id) || null
+}
+
+/* base 为 './' 时按当前文档解析，根路径与子路径部署都成立 */
+export function textureUrl(file) {
+  return `url("backgrounds/${file}")`
+}
+
 export function getTheme(id) {
   return THEMES.find((t) => t.id === id) || THEMES[0]
 }
@@ -192,8 +215,35 @@ export function applyTheme(settings) {
   const root = document.documentElement
   const dark = t.mode === 'dark'
 
+  /* 图纹层：
+   *  - page  纹理 → 整页铺底，主题色薄膜把对比压平（15%–22%）
+   *  - paper 纹理 → 不进页面背景，改成正文卡片里的信笺水印（22%–40% 纸色薄膜）
+   */
+  const tex = settings.pure ? null : getTexture(settings.texture)
+
   root.style.setProperty('--bg', t.bg)
-  root.style.setProperty('--bg-image', settings.pure ? t.bg : t.image || t.bg)
+  if (!tex || tex.role === 'paper') {
+    root.style.setProperty('--bg-image', settings.pure ? t.bg : t.image || t.bg)
+  } else {
+    const veil = dark ? 0.16 : 0.32
+    const glow = dark
+      ? 'radial-gradient(120% 62% at 50% 0%, rgba(255, 255, 255, 0.05), transparent 62%)'
+      : 'radial-gradient(120% 62% at 50% 0%, rgba(255, 255, 255, 0.26), transparent 62%)'
+    root.style.setProperty(
+      '--bg-image',
+      `${glow}, linear-gradient(${rgba(t.paper, veil)}, ${rgba(t.paper, veil)}), ${textureUrl(tex.file)} center / cover no-repeat`
+    )
+  }
+
+  if (tex && tex.role === 'paper') {
+    const veil = dark ? Math.min(0.9, (tex.veil ?? 0.76) + 0.04) : tex.veil ?? 0.76
+    root.style.setProperty(
+      '--card-image',
+      `linear-gradient(${rgba(t.paper, veil)}, ${rgba(t.paper, veil)}), ${textureUrl(tex.file)}`
+    )
+  } else {
+    root.style.setProperty('--card-image', 'none')
+  }
   root.style.setProperty('--bg-elev', t.paper)
   root.style.setProperty('--fg', t.ink)
   root.style.setProperty('--fg-soft', t.soft)
