@@ -9,15 +9,15 @@ const props = defineProps({
 const emit = defineEmits(['update', 'reencode', 'close'])
 
 const THEMES = [
-  { id: 'paper', label: '纸白' },
-  { id: 'sepia', label: '护眼' },
-  { id: 'dark', label: '夜间' }
+  { id: 'paper', label: '纸白', bg: '#f5f4ef', fg: '#1f1f26' },
+  { id: 'sepia', label: '护眼', bg: '#f1e7d3', fg: '#423524' },
+  { id: 'dark', label: '夜间', bg: '#131317', fg: '#d2d2da' }
 ]
 
 const FONTS = [
-  { id: 'serif', label: '宋体' },
-  { id: 'sans', label: '黑体' },
-  { id: 'kai', label: '楷体' }
+  { id: 'serif', label: '宋体', css: 'var(--serif)' },
+  { id: 'sans', label: '黑体', css: 'var(--sans)' },
+  { id: 'kai', label: '楷体', css: 'var(--kai)' }
 ]
 
 const ENCODING_LABELS = {
@@ -34,6 +34,12 @@ function set(key, value) {
   emit('update', { key, value })
 }
 
+function nudge(key, delta, min, max, digits) {
+  const v = Number(props.settings[key]) + delta
+  const next = Math.min(max, Math.max(min, digits ? Number(v.toFixed(digits)) : Math.round(v)))
+  set(key, next)
+}
+
 function applyEncoding() {
   if (pickedEncoding.value && pickedEncoding.value !== props.encoding) {
     emit('reencode', pickedEncoding.value)
@@ -47,14 +53,19 @@ function applyEncoding() {
   <div>
     <div class="mask" @click="$emit('close')"></div>
     <div class="sheet">
+      <div class="sheet-grabber"></div>
       <div class="sheet-head">
         <span class="sheet-title">阅读设置</span>
-        <button class="icon-btn" @click="$emit('close')">完成</button>
+        <button class="btn-done" @click="$emit('close')">完成</button>
       </div>
 
       <div class="settings-body">
+        <!-- 排版 -->
+        <p class="group-title">排版</p>
+
         <div class="row">
           <span class="label">字号</span>
+          <button class="step" aria-label="减小字号" @click="nudge('fontSize', -1, 15, 32)">A-</button>
           <input
             class="range"
             type="range"
@@ -64,6 +75,7 @@ function applyEncoding() {
             :value="settings.fontSize"
             @input="set('fontSize', Number($event.target.value))"
           />
+          <button class="step" aria-label="增大字号" @click="nudge('fontSize', 1, 15, 32)">A+</button>
           <span class="value">{{ settings.fontSize }}</span>
         </div>
 
@@ -95,39 +107,47 @@ function applyEncoding() {
           <span class="value">{{ settings.pageWidth }}</span>
         </div>
 
+        <!-- 外观 -->
+        <p class="group-title">外观</p>
+
         <div class="row block">
-          <span class="label">主题</span>
-          <div class="chips">
+          <span class="label wide">主题</span>
+          <div class="themes">
             <button
               v-for="t in THEMES"
               :key="t.id"
-              class="chip"
+              class="theme-card"
               :class="{ on: settings.theme === t.id }"
+              :style="{ background: t.bg, color: t.fg }"
               @click="set('theme', t.id)"
             >
-              {{ t.label }}
+              <span class="theme-aa">Aa</span>
+              <span class="theme-label">{{ t.label }}</span>
             </button>
           </div>
         </div>
 
         <div class="row block">
-          <span class="label">字体</span>
+          <span class="label wide">字体</span>
           <div class="chips">
             <button
               v-for="f in FONTS"
               :key="f.id"
               class="chip"
               :class="{ on: settings.fontFamily === f.id }"
-              :style="{ fontFamily: f.id === 'serif' ? 'var(--serif)' : f.id === 'kai' ? 'var(--kai)' : 'var(--sans)' }"
+              :style="{ fontFamily: f.css }"
               @click="set('fontFamily', f.id)"
             >
-              {{ f.label }}
+              字 {{ f.label }}
             </button>
           </div>
         </div>
 
+        <!-- 文本 -->
+        <p class="group-title">文本</p>
+
         <div class="row block enc">
-          <span class="label">文本编码</span>
+          <span class="label wide">编码</span>
           <div class="enc-line">
             <select v-model="pickedEncoding" class="select">
               <option value="utf-8">UTF-8</option>
@@ -138,7 +158,7 @@ function applyEncoding() {
             <button class="btn-ghost small" @click="applyEncoding">重新解码</button>
           </div>
           <p class="hint">
-            当前按 {{ ENCODING_LABELS[encoding] || encoding }} 解码。出现乱码时手动换一种再试，会重建目录。
+            当前按 {{ ENCODING_LABELS[encoding] || encoding }} 解码。出现乱码时换一种再试，会重建目录。
           </p>
         </div>
       </div>
@@ -148,16 +168,24 @@ function applyEncoding() {
 
 <style scoped>
 .settings-body {
-  padding: 16px 22px calc(22px + env(safe-area-inset-bottom));
+  padding: 6px 22px calc(22px + env(safe-area-inset-bottom));
   overflow-y: auto;
+}
+
+.group-title {
+  margin: 18px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--muted);
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line-soft);
 }
 
 .row.block {
@@ -171,11 +199,11 @@ function applyEncoding() {
 .label {
   font-size: 13px;
   color: var(--fg-soft);
-  width: 52px;
+  width: 40px;
   flex: none;
 }
 
-.row.block .label {
+.label.wide {
   display: block;
   width: auto;
   margin-bottom: 10px;
@@ -183,18 +211,99 @@ function applyEncoding() {
 
 .range {
   flex: 1;
-  accent-color: var(--accent);
-  height: 22px;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line);
+  outline: none;
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  border: 2px solid var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+}
+
+.range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  border: 2px solid var(--accent);
+  cursor: pointer;
+}
+
+.step {
+  flex: none;
+  width: 40px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-family: var(--serif);
+  font-size: 12px;
+  color: var(--fg-soft);
+  background: var(--bg);
+}
+.step:active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-line);
 }
 
 .value {
-  width: 42px;
+  width: 38px;
+  flex: none;
   text-align: right;
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
+/* 主题卡片 */
+.themes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.theme-card {
+  height: 62px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: border-color 0.16s, transform 0.16s var(--ease);
+}
+
+.theme-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.theme-aa {
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.theme-label {
+  font-size: 11px;
+  opacity: 0.7;
+  letter-spacing: 0.04em;
+}
+
+/* 字体 */
 .chips {
   display: flex;
   gap: 10px;
@@ -202,21 +311,23 @@ function applyEncoding() {
 }
 
 .chip {
-  padding: 9px 20px;
+  padding: 9px 18px;
   border-radius: 999px;
   border: 1px solid var(--line);
   font-size: 14px;
   color: var(--fg-soft);
   background: var(--bg);
+  transition: border-color 0.16s, color 0.16s, background 0.16s;
 }
 
 .chip.on {
-  border-color: var(--accent);
+  border-color: var(--accent-line);
   color: var(--accent);
   background: var(--accent-soft);
   font-weight: 600;
 }
 
+/* 编码 */
 .enc-line {
   display: flex;
   gap: 10px;
@@ -225,7 +336,9 @@ function applyEncoding() {
 
 .select {
   flex: 1;
-  padding: 10px 12px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--bg);
@@ -235,7 +348,8 @@ function applyEncoding() {
 }
 
 .btn-ghost.small {
-  padding: 9px 16px;
+  height: 40px;
+  padding: 0 16px;
   font-size: 13px;
   flex: none;
 }
@@ -243,7 +357,17 @@ function applyEncoding() {
 .hint {
   margin: 10px 0 0;
   font-size: 11px;
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--muted);
+}
+
+.btn-done {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 </style>
