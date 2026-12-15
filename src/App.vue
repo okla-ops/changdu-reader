@@ -329,6 +329,16 @@ function onNeedMore() {
   tailExtra.value = Math.min(tailExtra.value + 1, 8)
 }
 
+/* 立刻把进度落盘：跳章、重开都要以这一章为准。
+   手机上的页面可能被系统回收重载，回来时读的是这份进度，
+   要是还存着上次那章，重载后就又“跳回”原处了 */
+function saveNow(index, ratio) {
+  if (!book.value) return
+  clearTimeout(saveTimer)
+  pending = { index, ratio }
+  flush()
+}
+
 async function flush() {
   if (!pending || !book.value) return
   const rec = {
@@ -372,6 +382,8 @@ function jumpTo(i) {
   /* 让阅读页整个重铺一次，才能把选中的那一章顶到视口上 */
   jumpSeq.value += 1
   tocOpen.value = false
+  /* 进度当场存成这一章：之后无论怎么重载，回来的都是这一章 */
+  saveNow(chapterIndex.value, 0)
 }
 
 async function onRemove(item) {
