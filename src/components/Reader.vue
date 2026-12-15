@@ -302,10 +302,9 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background-image: var(--bg-image);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
+  /* 必须用 background 简写：--bg-image 在背景图模式下带「center / cover no-repeat」，
+     喂给 background-image 长写会被判为无效，整条声明作废，图就没了、只剩底色 */
+  background: var(--bg-image);
   pointer-events: none;
 }
 
