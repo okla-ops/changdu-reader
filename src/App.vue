@@ -1,5 +1,6 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
+import Splash from './components/Splash.vue'
 import Welcome from './components/Welcome.vue'
 import Bookshelf from './components/Bookshelf.vue'
 import ImportPage from './components/ImportPage.vue'
@@ -59,6 +60,8 @@ function loadSettings() {
 }
 
 const settings = reactive(loadSettings())
+/* 挂载前先把配色写进 CSS 变量，避免欢迎页第一帧是白底 */
+applyTheme(settings)
 
 watch(
   settings,
@@ -75,6 +78,8 @@ watch(
 
 const entered = ref(localStorage.getItem(ENTERED_KEY) === '1')
 const view = ref(entered.value ? 'shelf' : 'welcome')
+/* 每次冷启动都先放一遍欢迎页（自动进、可点跳过） */
+const booting = ref(true)
 
 const shelf = ref([])
 const book = ref(null)
@@ -375,6 +380,8 @@ onMounted(async () => {
 
 <template>
   <div class="app">
+    <Splash v-if="booting" @done="booting = false" />
+
     <Welcome
       v-if="view === 'welcome'"
       @import="markEntered(); view = 'import'"
