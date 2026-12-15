@@ -59,6 +59,8 @@ const currentTitle = computed(() => {
 const READ_LINE = 56 // 视口顶往下多少 px 算「读到这儿」，也让正文不贴着状态栏
 let keep = null
 let growing = false
+/* 用户自己动过手就不再往回摆了 */
+let touched = false
 
 function setSec(k, el) {
   sectionEls[k] = el
@@ -123,6 +125,7 @@ function onScroll() {
 
 /* 轻点正文：呼出 / 收起上下栏（移动阅读器习惯） */
 function onDown(e) {
+  touched = true
   downX = e.clientX
   downY = e.clientY
   downAt = Date.now()
@@ -154,14 +157,24 @@ function focusSlot() {
 
 onMounted(async () => {
   await nextTick()
-  /* 先落一次：这时候位置就已经对了 */
+  /* 先落一次 */
   placeAt(focusSlot(), props.restoreRatio)
-  /* 再落一次：手机浏览器铺完新内容后可能自己挪一下滚动（滚动锚定），
-     同一个位置再放一遍，把边长边变高的那点偏差吃掉 */
-  requestAnimationFrame(() => {
+  /* 手机浏览器有个老毛病：内容刚换完就设 scrollTop，会被它忽略、或者当场改回去。
+     这里连着几帧把同一个位置摆一遍，再在 120ms 补一次，直到用户自己动手为止 */
+  let n = 0
+  const settle = () => {
+    if (touched || n >= 6) return
+    n += 1
     placeAt(focusSlot(), props.restoreRatio)
     report()
-  })
+    requestAnimationFrame(settle)
+  }
+  requestAnimationFrame(settle)
+  setTimeout(() => {
+    if (touched) return
+    placeAt(focusSlot(), props.restoreRatio)
+    report()
+  }, 120)
 })
 
 watch(
