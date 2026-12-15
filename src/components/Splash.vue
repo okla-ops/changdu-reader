@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
   stroke-dasharray: 332;
   stroke-dashoffset: 332;
   opacity: 0.72;
-  animation: draw 1.35s 0.15s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: draw 1s 0.1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 @keyframes draw {
@@ -236,7 +236,7 @@ onBeforeUnmount(() => {
   line-height: 1;
   color: var(--accent);
   opacity: 0;
-  animation: sealIn 1s 0.72s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+  animation: sealIn 0.9s 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
 }
 
 @keyframes sealIn {
