@@ -5,12 +5,15 @@ const props = defineProps({
   sections: { type: Array, default: () => [] },
   settings: { type: Object, required: true },
   bookTitle: { type: String, default: '' },
-  hasMore: { type: Boolean, default: false },
+  /* 铺出来的范围下面还有没有章：没有就是全书到底，到底了还要再铺一节 */
+  moreBelow: { type: Boolean, default: false },
   totalChapters: { type: Number, default: 1 },
+  /* 打开 / 从目录跳进来时要落到的那一章，以及它内部的比例 */
+  focusI: { type: Number, default: 0 },
   restoreRatio: { type: Number, default: 0 }
 })
 
-const emit = defineEmits(['back', 'toc', 'settings', 'advance', 'progress'])
+const emit = defineEmits(['back', 'toc', 'settings', 'progress', 'needMore'])
 
 const scrollerEl = ref(null)
 const sectionEls = []
@@ -49,20 +52,13 @@ const currentTitle = computed(() => {
   return sec ? sec.title : ''
 })
 
-/* 读到接近底部就自动接下一章，不再要按钮：内容往下续，滚动位置不动 */
-const autoBusy = ref(false)
-let resumeOffset = 0
-
-function maybeAutoAdvance() {
-  const sc = scrollerEl.value
-  if (!sc || !props.hasMore || autoBusy.value) return
-  const gap = sc.scrollHeight - sc.scrollTop - sc.clientHeight
-  if (gap > 260) return
-  autoBusy.value = true
-  const second = sectionEls[1]
-  resumeOffset = second ? sc.scrollTop - topOf(second) : 0
-  emit('advance')
-}
+/* 读到哪儿完全由滚动位置决定：把「视口顶那一章 + 章内偏移」报给书架层，
+   它据此铺出「上一章 … 往后几章」。范围一变，就按存档把那章同一行放回原处，
+   于是换范围时看到的字不动 —— 以前是算「离底 260px」再把负偏移夹成 0，
+   短章时位置直接被夹没，于是从第三章一路甩到第九章。 */
+const READ_LINE = 56 // 视口顶往下多少 px 算「读到这儿」，也让正文不贴着状态栏
+let keep = null
+let growing = false
 
 function setSec(k, el) {
   sectionEls[k] = el
@@ -77,25 +73,28 @@ function topOf(el) {
 function measure() {
   const sc = scrollerEl.value
   if (!sc) return null
-  const top = sc.scrollTop
+  const line = sc.scrollTop + READ_LINE
   let k = 0
   for (let i = 0; i < props.sections.length; i++) {
     const el = sectionEls[i]
     if (!el || !el.isConnected) continue
-    if (top + 12 >= topOf(el)) k = i
+    /* 留 2px 余量：scrollTop 会被取整到设备像素，正好停在章首时别算成上一章 */
+    if (line + 2 >= topOf(el)) k = i
   }
   const el = sectionEls[k]
   if (!el || !el.isConnected) return null
   const t = topOf(el)
   const h = Math.max(1, el.offsetHeight)
-  const ratio = Math.min(1, Math.max(0, (top - t) / h))
-  return { index: props.sections[k].i, ratio, k }
+  const ratio = Math.min(1, Math.max(0, (line - t) / h))
+  return { index: props.sections[k].i, ratio, k, off: Math.max(0, line - t) }
 }
 
 function report() {
   const m = measure()
   if (!m) return
   currentChapter.value = m.index
+  /* 记下「视口顶这一章 + 章内偏移」，范围一变就靠它还回原位 */
+  keep = { i: m.index, off: m.off }
   const pct = Math.min(100, Math.max(0, ((m.index + m.ratio) / Math.max(1, props.totalChapters)) * 100))
   posPct.value = Math.round(pct)
   emit('progress', { index: m.index, ratio: m.ratio })
@@ -112,7 +111,11 @@ function onScroll() {
     else if (top < lastTop - 8) chromeHidden.value = false
     lastTop = top
     report()
-    maybeAutoAdvance()
+    /* 贴到底了、下面还有章：请书架层再铺一节，免得人卡在底上翻不动 */
+    if (!growing && props.moreBelow && top + sc.clientHeight >= sc.scrollHeight - 6) {
+      growing = true
+      emit('needMore')
+    }
   })
 }
 
@@ -131,54 +134,54 @@ function onUp(e) {
   chromeHidden.value = !chromeHidden.value
 }
 
-function scrollToSection(k) {
-  const el = sectionEls[k]
-  if (!el || !el.isConnected) return
+/* 把某一节滚到指定比例处：打开、目录跳转、范围重铺都走这一个口子 */
+function placeAt(k, ratio) {
   const sc = scrollerEl.value
-  sc.scrollTop = topOf(el)
+  const el = sectionEls[k]
+  if (!sc || !el || !el.isConnected) return false
+  const r = Math.max(0, Math.min(1, Number(ratio) || 0))
+  sc.scrollTop = Math.max(0, topOf(el) - READ_LINE + r * el.offsetHeight)
+  lastTop = sc.scrollTop
+  return true
+}
+
+function focusSlot() {
+  const k = props.sections.findIndex((s) => s.i === props.focusI)
+  return k < 0 ? 0 : k
 }
 
 onMounted(async () => {
   await nextTick()
   requestAnimationFrame(() => {
-    const sc = scrollerEl.value
-    const first = sectionEls[0]
-    if (!sc || !first) return
-    const t = topOf(first)
-    sc.scrollTop = t + props.restoreRatio * first.offsetHeight
-    lastTop = sc.scrollTop
-    report()
-    maybeAutoAdvance()
+    if (placeAt(focusSlot(), props.restoreRatio)) report()
   })
 })
 
 watch(
-  () => (props.sections[0] ? props.sections[0].i : -1),
-  async (nv, ov) => {
-    if (nv === ov) return
+  () => props.sections.map((s) => s.i).join(','),
+  async () => {
     await nextTick()
     const sc = scrollerEl.value
     if (!sc) return
-    if (nv === ov + 1) {
-      if (autoBusy.value) {
-        /* 自动接续：把原来的下一章顶上来，滚动位置按它内部的偏移还原，视觉上不跳 */
-        const first = sectionEls[0]
-        if (first) sc.scrollTop = topOf(first) + Math.max(0, resumeOffset)
-        autoBusy.value = false
-        resumeOffset = 0
-      } else {
-        // 从目录 / 进度跳进来：落到这一章开头
-        scrollToSection(1)
+    growing = false
+
+    /* 铺的范围变了：把那章同一行放回原处，看到的位置不动 */
+    if (keep) {
+      const k = props.sections.findIndex((s) => s.i === keep.i)
+      const off = keep.off
+      keep = null
+      const el = k >= 0 ? sectionEls[k] : null
+      if (el && el.isConnected) {
+        sc.scrollTop = Math.max(0, topOf(el) + off - READ_LINE)
+        lastTop = sc.scrollTop
+        report()
+        return
       }
-    } else {
-      scrollToSection(0)
-      autoBusy.value = false
     }
-    lastTop = sc.scrollTop
+
+    /* 兜底：这一章已经不在范围里了，就按存下来的进度放一次 */
     chromeHidden.value = false
-    report()
-    /* 短章节一屏放得下时不会有滚动事件，这里接着往下补，直到填满或读完 */
-    maybeAutoAdvance()
+    if (placeAt(focusSlot(), props.restoreRatio)) report()
   }
 )
 
@@ -220,7 +223,7 @@ onBeforeUnmount(() => {
         </section>
 
         <div class="tail">
-          <p v-if="!hasMore" class="tail-end">全书读完</p>
+          <p v-if="!moreBelow" class="tail-end">全书读完</p>
         </div>
       </article>
     </div>
