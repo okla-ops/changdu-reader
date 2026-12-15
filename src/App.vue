@@ -106,6 +106,10 @@ const text = ref('')
 const chapters = ref([])
 const chapterIndex = ref(0)
 const restoreRatio = ref(0)
+/* 打开一本 / 从目录点进来，要落到的那一章和它内部的比例。
+   窗口里还带着上一章，所以不能默认「第一节就是目标」 */
+const focusIndex = ref(0)
+const focusRatio = ref(0)
 const tocOpen = ref(false)
 const settingsOpen = ref(false)
 const backupOpen = ref(false)
@@ -181,10 +185,26 @@ async function loadShelf() {
     .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0))
 }
 
+/* 阅读页铺的范围：视口顶那一章前后各留几节。
+   上面留一节是为了能往回翻 —— 只给当前和下一章时，从目录跳进某一章后头顶是空的，
+   想往上翻根本没东西可滚。下面留几节是为了「这章还没读完就贴到底」不至于发生，
+   短章连着来的时候最明显。chapterIndex 由滚动位置一路报上来，范围就自然往前滑。 */
+const tailExtra = ref(0)
+const jumpSeq = ref(0)
+
+const winRange = computed(() => {
+  const last = chapters.value.length - 1
+  if (last < 0) return { from: 0, to: -1 }
+  return {
+    from: Math.max(0, chapterIndex.value - 1),
+    to: Math.min(last, chapterIndex.value + 3 + tailExtra.value)
+  }
+})
+
 const sections = computed(() => {
+  const { from, to } = winRange.value
   const out = []
-  for (let k = 0; k < 2; k++) {
-    const i = chapterIndex.value + k
+  for (let i = from; i <= to; i++) {
     const ch = chapters.value[i]
     if (!ch) break
     out.push({ i, title: ch.title, paragraphs: chapterParagraphs(text.value, ch) })
@@ -192,7 +212,8 @@ const sections = computed(() => {
   return out
 })
 
-const hasMore = computed(() => chapterIndex.value + 2 < chapters.value.length)
+/* 铺到的最后一节后面还有章 */
+const moreBelow = computed(() => winRange.value.to < chapters.value.length - 1)
 
 /* 导入页把解析好的书目交过来，这里统一写库 */
 async function commitImport(plan) {
@@ -247,6 +268,10 @@ async function onOpen(item) {
     chapters.value = toc
     chapterIndex.value = clampIndex(p ? p.index : 0)
     restoreRatio.value = p ? p.ratio || 0 : 0
+    focusIndex.value = chapterIndex.value
+    focusRatio.value = restoreRatio.value
+    tailExtra.value = 0
+    jumpSeq.value += 1
     book.value = meta
     tocOpen.value = false
     settingsOpen.value = false
@@ -269,9 +294,17 @@ let saveTimer = null
 let pending = null
 function onProgress(p) {
   if (!book.value) return
+  /* 阅读位置就是视口顶那一章：铺的范围跟着它走 */
+  if (p.index !== chapterIndex.value) chapterIndex.value = p.index
   pending = p
   clearTimeout(saveTimer)
   saveTimer = setTimeout(flush, 450)
+}
+
+/* 贴到底了但下面还有章：再铺一节出来 */
+function onNeedMore() {
+  if (!moreBelow.value) return
+  tailExtra.value = Math.min(tailExtra.value + 1, 8)
 }
 
 async function flush() {
@@ -307,13 +340,13 @@ async function closeBook() {
   await loadShelf()
 }
 
-function advance() {
-  if (!hasMore.value) return
-  chapterIndex.value += 1
-}
-
 function jumpTo(i) {
   chapterIndex.value = clampIndex(i)
+  focusIndex.value = chapterIndex.value
+  focusRatio.value = 0
+  tailExtra.value = 0
+  /* 让阅读页整个重铺一次，才能把选中的那一章顶到视口上 */
+  jumpSeq.value += 1
   tocOpen.value = false
 }
 
@@ -346,6 +379,10 @@ async function onReencode(enc) {
     chapters.value = toc
     chapterIndex.value = 0
     restoreRatio.value = 0
+    focusIndex.value = 0
+    focusRatio.value = 0
+    tailExtra.value = 0
+    jumpSeq.value += 1
     book.value = meta
     settingsOpen.value = false
     await loadShelf()
@@ -439,17 +476,18 @@ onMounted(async () => {
 
     <Reader
       v-else
-      :key="book ? book.id + ':' + book.encoding : 'reader'"
+      :key="(book ? book.id + ':' + book.encoding : 'reader') + ':' + jumpSeq"
       :sections="sections"
       :settings="settings"
       :book-title="book ? book.title : ''"
-      :has-more="hasMore"
+      :more-below="moreBelow"
       :total-chapters="chapters.length"
-      :restore-ratio="restoreRatio"
+      :restore-ratio="focusRatio"
+      :focus-i="focusIndex"
       @back="closeBook"
       @toc="tocOpen = true"
       @settings="settingsOpen = true"
-      @advance="advance"
+      @need-more="onNeedMore"
       @progress="onProgress"
     />
 
