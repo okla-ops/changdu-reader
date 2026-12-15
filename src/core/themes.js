@@ -258,9 +258,19 @@ export function getTexture(id) {
   return TEXTURES.find((t) => t.id === id) || null
 }
 
-/* base 为 './' 时按当前文档解析，根路径与子路径部署都成立 */
+/* 图片地址必须拼成绝对地址：这个变量最终是被 /assets/index-*.css 里的规则消费的，
+   写相对路径会按「CSS 文件所在目录」解析——线上就变成 /changdu-reader/assets/backgrounds/xxx.webp，
+   多一层 assets，404，界面上只剩底色。按当前文档地址拼一次，根路径、子路径、带 ?v= 都成立。 */
 export function textureUrl(file) {
-  return `url("backgrounds/${file}")`
+  let href = `backgrounds/${file}`
+  try {
+    if (typeof document !== 'undefined' && document.baseURI) {
+      href = new URL(href, document.baseURI).href
+    }
+  } catch (e) {
+    /* 极端情况退回相对路径 */
+  }
+  return `url("${href}")`
 }
 
 export function getTheme(id) {
