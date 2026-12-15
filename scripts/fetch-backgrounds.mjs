@@ -59,10 +59,26 @@ for (const bg of BACKGROUNDS) {
     continue
   }
   try {
-    const res = await fetch(bg.url)
-    if (!res.ok) throw new Error('HTTP ' + res.status)
-    const raw = Buffer.from(await res.arrayBuffer())
-    if (raw.length < 2048) throw new Error('返回内容过小')
+    /* 源站是 302 跳到实际图床，而且 CI 网络上偶尔会超时/半截，
+       单次失败一个就是这一张图从此缺席（界面只剩纯色），所以这里重试三轮 */
+    let raw = null
+    let reason = ''
+    for (let t = 1; t <= 3; t++) {
+      try {
+        const res = await fetch(bg.url, { redirect: 'follow', signal: AbortSignal.timeout(25000) })
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        const buf = Buffer.from(await res.arrayBuffer())
+        if (buf.length < 2048) throw new Error('返回内容过小 ' + buf.length)
+        const ct = String(res.headers.get('content-type') || '')
+        if (ct && !/image|octet-stream/.test(ct)) throw new Error('不是图片 ' + ct)
+        raw = buf
+        break
+      } catch (e) {
+        reason = e.message || String(e)
+        if (t < 3) await new Promise((r) => setTimeout(r, 1500 * t))
+      }
+    }
+    if (!raw) throw new Error(reason)
 
     let out = raw
     if (sharp) {
