@@ -2,11 +2,16 @@
 import { computed, ref } from 'vue'
 import { useInstall } from '../core/install'
 import { coverStyle, firstChar } from '../core/cover'
+import { sceneVars } from '../core/scenes'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
-  busy: { type: Boolean, default: false }
+  busy: { type: Boolean, default: false },
+  scene: { type: Object, default: null }
 })
+
+/* 这一屏自己的背景图带一套配色，挂到根节点上，卡片和字跟着变 */
+const tone = computed(() => sceneVars(props.scene, 0.6))
 
 const emit = defineEmits(['import', 'open', 'open-fresh', 'remove', 'toast', 'backup', 'settings'])
 
@@ -84,7 +89,7 @@ function onAction(kind) {
 </script>
 
 <template>
-  <div class="shelf">
+  <div class="shelf" :style="tone">
     <header class="shelf-head">
       <div class="brand">
         <span class="brand-mark">读</span>
@@ -589,11 +594,17 @@ function onAction(kind) {
 
 .shelf-note {
   margin: 22px 6px 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
   font-size: 10.5px;
   line-height: 1.8;
   color: var(--muted);
   text-align: center;
-  opacity: 0.85;
+  opacity: 0.9;
+  /* 背景图有墨色的时候，这行小字底下垫一层纸色，不然糊在树影里 */
+  background: var(--paper-bg);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 /* ===== 菜单 ===== */
