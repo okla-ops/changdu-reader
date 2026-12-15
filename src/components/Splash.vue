@@ -1,10 +1,24 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { sceneLayer, sceneVars } from '../core/scenes'
+
+const props = defineProps({
+  scene: { type: Object, default: null }
+})
 
 const emit = defineEmits(['done'])
 
 const CHARS = '欢迎来到长读'.split('')
 const leaving = ref(false)
+
+/* 开场这张图如果偏深，字和印框就跟着反白，不用另外配一套 */
+const tone = computed(() => (props.scene ? sceneVars(props.scene, 0.9) : {}))
+const dark = computed(() => (props.scene ? props.scene.mode === 'dark' : false))
+/* 开场页自己铺这张图（不透明），底下的书架还没露脸 */
+const skin = computed(() => {
+  if (!props.scene) return {}
+  return { background: sceneLayer(props.scene, dark.value ? 0.34 : 0.16) }
+})
 
 let holdTimer = null
 let exitTimer = null
@@ -27,7 +41,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="splash" :class="{ leaving }" @click="finish" @touchstart.passive="finish">
+  <div
+    class="splash"
+    :class="{ leaving }"
+    :style="[tone, skin]"
+    :data-tone="dark ? 'dark' : 'light'"
+    @click="finish"
+    @touchstart.passive="finish"
+  >
     <div class="ink" aria-hidden="true">
       <i class="blob b1"></i>
       <i class="blob b2"></i>
@@ -68,7 +89,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: calc(env(safe-area-inset-top) + 20px) 26px calc(env(safe-area-inset-bottom) + 20px);
-  background: var(--bg-image);
+  /* 背景由下面 backdrop/skin 那层负责，这里透明，避免盖住场景图 */
+  background: transparent;
   overflow: hidden;
   opacity: 1;
   transition: opacity 0.38s ease;
@@ -148,17 +170,18 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* 文字底下压一层纸色薄雾：遇到山水画也能看清，渐变主题下几乎看不出 */
+/* 文字底下压一层纸色薄雾：遇到山水画也能看清。
+   颜色取自当前场景的纸色，深色图（月夜）就压成暗雾，浅色图就是留白 */
 .stage::before {
   content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 150%;
-  height: 116%;
+  width: 165%;
+  height: 128%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse at center, var(--bg) 0%, rgba(0, 0, 0, 0) 70%);
-  opacity: 0.62;
+  background: radial-gradient(ellipse at center, var(--paper-bg) 0%, rgba(0, 0, 0, 0) 68%);
+  opacity: 0.9;
   pointer-events: none;
 }
 
@@ -377,10 +400,18 @@ onBeforeUnmount(() => {
 
 .hint {
   margin: 0;
+  width: max-content;
+  margin-inline: auto;
+  padding: 6px 14px;
+  border-radius: 999px;
   font-size: 11px;
   letter-spacing: 0.18em;
   text-indent: 0.18em;
   color: var(--fg-soft);
+  /* 图片底部经常是亮的（雾、水），这行小字垫一层纸色药丸才看得见 */
+  background: var(--paper-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   opacity: 0;
   animation: hintIn 0.7s 1.35s ease forwards;
 }
@@ -391,15 +422,20 @@ onBeforeUnmount(() => {
     transform: translateY(6px);
   }
   to {
-    opacity: 0.66;
+    opacity: 0.95;
     transform: translateY(0);
   }
 }
 
+/* 深色图（夜空、雾竹）上给字加一层暗晕，别被月光吃掉 */
+.splash[data-tone='dark'] .title,
+.splash[data-tone='dark'] .tag,
+.splash[data-tone='dark'] .hint,
+.splash[data-tone='dark'] .seal span {
+  text-shadow: 0 2px 20px rgba(6, 12, 20, 0.72), 0 1px 3px rgba(6, 12, 20, 0.5);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .blob,
-  .halo,
-  .seal rect,
   .seal span,
   .ch,
   .rule,
