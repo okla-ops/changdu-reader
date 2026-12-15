@@ -89,7 +89,9 @@ function measure() {
   return { index: props.sections[k].i, ratio, k, off: Math.max(0, line - t) }
 }
 
-function report() {
+/* user = true 表示这位置是人手滑出来的；落位、换范围还原时报上来的都是 false，
+   上层据此判断「是不是该听它的」 */
+function report(user = false) {
   const m = measure()
   if (!m) return
   currentChapter.value = m.index
@@ -97,7 +99,7 @@ function report() {
   keep = { i: m.index, off: m.off }
   const pct = Math.min(100, Math.max(0, ((m.index + m.ratio) / Math.max(1, props.totalChapters)) * 100))
   posPct.value = Math.round(pct)
-  emit('progress', { index: m.index, ratio: m.ratio })
+  emit('progress', { index: m.index, ratio: m.ratio, user })
 }
 
 function onScroll() {
@@ -110,7 +112,7 @@ function onScroll() {
     if (top > lastTop + 8 && top > 90) chromeHidden.value = true
     else if (top < lastTop - 8) chromeHidden.value = false
     lastTop = top
-    report()
+    report(true)
     /* 贴到底了、下面还有章：请书架层再铺一节，免得人卡在底上翻不动 */
     if (!growing && props.moreBelow && top + sc.clientHeight >= sc.scrollHeight - 6) {
       growing = true
@@ -152,8 +154,13 @@ function focusSlot() {
 
 onMounted(async () => {
   await nextTick()
+  /* 先落一次：这时候位置就已经对了 */
+  placeAt(focusSlot(), props.restoreRatio)
+  /* 再落一次：手机浏览器铺完新内容后可能自己挪一下滚动（滚动锚定），
+     同一个位置再放一遍，把边长边变高的那点偏差吃掉 */
   requestAnimationFrame(() => {
-    if (placeAt(focusSlot(), props.restoreRatio)) report()
+    placeAt(focusSlot(), props.restoreRatio)
+    report()
   })
 })
 
@@ -257,6 +264,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
+  /* 关掉浏览器的滚动锚定：换铺内容时它会自己改写 scrollTop，
+     把刚落好的位置拽走，手机上尤其明显 */
+  overflow-anchor: none;
   padding: calc(64px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom));
 }
 
