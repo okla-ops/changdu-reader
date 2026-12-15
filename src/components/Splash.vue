@@ -17,7 +17,7 @@ function finish() {
 
 onMounted(() => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  holdTimer = setTimeout(finish, reduce ? 900 : 2150)
+  holdTimer = setTimeout(finish, reduce ? 900 : 2400)
 })
 
 onBeforeUnmount(() => {
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
   background: var(--accent-line);
   transform: scaleX(0);
   transform-origin: center;
-  animation: rule 1.1s 1.05s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+  animation: rule 1s 0.9s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
 }
 
 @keyframes rule {
@@ -313,7 +313,7 @@ onBeforeUnmount(() => {
   text-indent: 0.12em;
   color: var(--fg-soft);
   opacity: 0;
-  animation: fadeUp 1s 1.3s ease forwards;
+  animation: fadeUp 0.8s 1.05s ease forwards;
 }
 
 @keyframes fadeUp {
@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
   transform: scaleX(0);
   transform-origin: left;
   opacity: 0.7;
-  animation: fill 1.95s 0.2s cubic-bezier(0.35, 0.7, 0.3, 1) forwards;
+  animation: fill 2.15s 0.15s cubic-bezier(0.35, 0.7, 0.3, 1) forwards;
 }
 
 @keyframes fill {
@@ -382,7 +382,7 @@ onBeforeUnmount(() => {
   text-indent: 0.18em;
   color: var(--fg-soft);
   opacity: 0;
-  animation: hintIn 0.9s 1.45s ease forwards;
+  animation: hintIn 0.7s 1.35s ease forwards;
 }
 
 @keyframes hintIn {
