@@ -271,6 +271,7 @@ async function onOpen(item) {
     focusIndex.value = chapterIndex.value
     focusRatio.value = restoreRatio.value
     tailExtra.value = 0
+    jumpGuard = null
     jumpSeq.value += 1
     book.value = meta
     tocOpen.value = false
@@ -292,8 +293,29 @@ async function onOpenFresh(item) {
 
 let saveTimer = null
 let pending = null
+
+/* 从目录点进来时，把「我要落到第几章」记一下：
+   刚铺好的一瞬间，旧位置的滚动透传上来 / 浏览器自己调整滚动，都会报一个别的章号，
+   要是照单全收，跳过去的位置当场被顶回去，看着就像点了没反应。 */
+let jumpGuard = null
+
 function onProgress(p) {
   if (!book.value) return
+  if (jumpGuard) {
+    if (p.user || p.index === jumpGuard.i) {
+      /* 落到目标章了，或者用户自己又滑走了：以当前为准 */
+      jumpGuard = null
+    } else if (Date.now() - jumpGuard.at < 1600 && jumpGuard.retry < 2) {
+      /* 没落到目标章：重新挂一次阅读页，让它照着目标章再落一遍 */
+      jumpGuard.retry += 1
+      jumpGuard.at = Date.now()
+      chapterIndex.value = jumpGuard.i
+      jumpSeq.value += 1
+      return
+    } else {
+      jumpGuard = null
+    }
+  }
   /* 阅读位置就是视口顶那一章：铺的范围跟着它走 */
   if (p.index !== chapterIndex.value) chapterIndex.value = p.index
   pending = p
@@ -345,6 +367,8 @@ function jumpTo(i) {
   focusIndex.value = chapterIndex.value
   focusRatio.value = 0
   tailExtra.value = 0
+  /* 记下目标章：落位没到位就自己重来，不让它停在原来的位置 */
+  jumpGuard = { i: chapterIndex.value, at: Date.now(), retry: 0 }
   /* 让阅读页整个重铺一次，才能把选中的那一章顶到视口上 */
   jumpSeq.value += 1
   tocOpen.value = false
@@ -382,6 +406,7 @@ async function onReencode(enc) {
     focusIndex.value = 0
     focusRatio.value = 0
     tailExtra.value = 0
+    jumpGuard = null
     jumpSeq.value += 1
     book.value = meta
     settingsOpen.value = false
