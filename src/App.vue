@@ -47,6 +47,11 @@ function loadSettings() {
       merged.cardAlpha = 0.62
       merged.alphaFit = 1
     }
+    /* 卡片改成整页纸后，同一浓度会显得更厚，再放透一次 */
+    if (merged.texture && !merged.alphaFit2 && Number(merged.cardAlpha) > 0.52) {
+      merged.cardAlpha = 0.52
+      merged.alphaFit2 = 1
+    }
     return merged
   } catch (e) {
     return { ...DEFAULT_SETTINGS }
