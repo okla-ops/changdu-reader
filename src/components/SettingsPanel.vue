@@ -50,7 +50,7 @@ function pickTheme(id) {
   if (props.settings.texture) set('texture', '')
 }
 
-/* 选背景图：图是整页背景，纸太厚会把画挡没，所以顺手把纸面调透到这张图合适的浓度 */
+/* 选背景图：图是整页背景，纸太厚会把画挡没，所以顺手把卡片调透到这张图合适的浓度 */
 function pickTexture(x) {
   if (props.settings.texture === x.id) {
     set('texture', '')
@@ -148,6 +148,20 @@ function paperChip(t) {
             @input="set('cardAlpha', Number($event.target.value))"
           />
           <span class="value">{{ Math.round(settings.cardAlpha * 100) }}%</span>
+        </div>
+
+        <div class="row">
+          <span class="label wide-inline">背景微动</span>
+          <span class="row-hint">整屏背景极慢漂移，关掉则完全静止</span>
+          <button
+            class="switch"
+            :class="{ on: settings.motion !== false }"
+            role="switch"
+            :aria-checked="settings.motion !== false"
+            @click="set('motion', settings.motion === false)"
+          >
+            <i></i>
+          </button>
         </div>
 
         <div class="row">
@@ -329,7 +343,7 @@ function paperChip(t) {
   opacity: 0.92;
 }
 
-/* ===== 背景图条 ===== */
+/* ===== 图纹条 ===== */
 .strip-head {
   display: flex;
   align-items: baseline;
@@ -386,6 +400,19 @@ function paperChip(t) {
   justify-content: center;
   overflow: hidden;
   position: relative;
+}
+
+.tex-tag {
+  margin-bottom: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: rgba(28, 26, 22, 0.42);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .tex-thumb.none {
