@@ -2,12 +2,16 @@
 import { computed, reactive, ref } from 'vue'
 import { detectEncoding, decode } from '../core/encoding'
 import { buildChapters } from '../core/chapter'
+import { sceneVars } from '../core/scenes'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
   recent: { type: Array, default: () => [] },
-  commit: { type: Function, required: true }
+  commit: { type: Function, required: true },
+  scene: { type: Object, default: null }
 })
+
+const tone = computed(() => sceneVars(props.scene, 0.68))
 
 const emit = defineEmits(['back', 'open', 'toast', 'done'])
 
@@ -192,7 +196,7 @@ function openFirst() {
 </script>
 
 <template>
-  <div class="import">
+  <div class="import" :style="tone">
     <header class="page-head">
       <button class="icon-btn" aria-label="返回书架" @click="$emit('back')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -551,6 +555,12 @@ function openFirst() {
 
 .recent {
   margin: 22px 2px 0;
+  padding: 12px 14px 4px;
+  border-radius: var(--radius);
+  background: var(--paper-bg);
+  border: 1px solid var(--line-soft);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .recent-title {
