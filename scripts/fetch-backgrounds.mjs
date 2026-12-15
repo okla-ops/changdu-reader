@@ -20,7 +20,21 @@ const BACKGROUNDS = [
   { id: 'bamboo', url: 'https://aka.doubaocdn.com/s/jp5pW7VodP', width: 720, quality: 68, budget: 30 },
   { id: 'swordsman', url: 'https://aka.doubaocdn.com/s/DWILl1uydv', width: 720, quality: 68, budget: 26 },
   { id: 'night', url: 'https://aka.doubaocdn.com/s/ifXCiMCnen', width: 720, quality: 66, budget: 26 },
-  { id: 'cloud', url: 'https://aka.doubaocdn.com/s/hI7g9hwkbn', width: 720, quality: 60, budget: 42, gray: true }
+  { id: 'cloud', url: 'https://aka.doubaocdn.com/s/hI7g9hwkbn', width: 720, quality: 60, budget: 42, gray: true },
+
+  /* 界面场景图：书架 / 导入 / 欢迎页，每次冷启动从这套里轮换
+     同一张图会被铺满整屏，所以压到 720 宽、单张 30–42KB */
+  { id: 'cloudsea', url: 'https://aka.doubaocdn.com/s/KMQzOCZn2w', width: 720, quality: 70, budget: 42 },
+  { id: 'moonridge', url: 'https://aka.doubaocdn.com/s/khe6L6vlUI', width: 720, quality: 66, budget: 34 },
+  { id: 'riverbirds', url: 'https://aka.doubaocdn.com/s/rvAc6f3P4I', width: 720, quality: 70, budget: 34 },
+  { id: 'bambooforest', url: 'https://aka.doubaocdn.com/s/uIWjNkeFHF', width: 720, quality: 64, budget: 40 },
+  { id: 'autumnbank', url: 'https://aka.doubaocdn.com/s/KRpSVDUSw3', width: 720, quality: 70, budget: 40 },
+  { id: 'pavilion', url: 'https://aka.doubaocdn.com/s/j6cHEGUOt5', width: 720, quality: 66, budget: 38 },
+  { id: 'greenfalls', url: 'https://aka.doubaocdn.com/s/PhN8L4XIpa', width: 720, quality: 66, budget: 40 },
+  { id: 'plumridge', url: 'https://aka.doubaocdn.com/s/FXSjZhtOTO', width: 720, quality: 70, budget: 40 },
+  { id: 'nightlake', url: 'https://aka.doubaocdn.com/s/yP7QTYlIBk', width: 720, quality: 66, budget: 34 },
+  { id: 'pinesummit', url: 'https://aka.doubaocdn.com/s/E4tUUmX1UE', width: 720, quality: 70, budget: 34 },
+  { id: 'bigmoon', url: 'https://aka.doubaocdn.com/s/Vd018QbDz8', width: 720, quality: 66, budget: 36 }
 ]
 
 const force = process.argv.includes('--force')

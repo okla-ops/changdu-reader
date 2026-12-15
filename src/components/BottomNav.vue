@@ -1,8 +1,15 @@
 <script setup>
-defineProps({
-  active: { type: String, default: 'shelf' }
+import { computed } from 'vue'
+import { sceneVars } from '../core/scenes'
+
+const props = defineProps({
+  active: { type: String, default: 'shelf' },
+  scene: { type: Object, default: null }
 })
 defineEmits(['nav'])
+
+/* 底栏跟着当前场景的纸色走，不然书架换色了它还是原来的底 */
+const tone = computed(() => sceneVars(props.scene))
 
 const ITEMS = [
   { key: 'shelf', label: '书架' },
@@ -13,7 +20,7 @@ const ITEMS = [
 </script>
 
 <template>
-  <nav class="nav">
+  <nav class="nav" :style="tone">
     <button
       v-for="it in ITEMS"
       :key="it.key"
@@ -48,7 +55,7 @@ const ITEMS = [
   display: flex;
   align-items: stretch;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  background: color-mix(in srgb, var(--nav-bg, var(--bg)) 82%, transparent);
   backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
   border-top: 1px solid var(--line-soft);
