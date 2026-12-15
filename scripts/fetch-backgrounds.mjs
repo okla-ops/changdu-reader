@@ -38,6 +38,7 @@ const BACKGROUNDS = [
 ]
 
 const force = process.argv.includes('--force')
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 let sharp = null
 try {
@@ -48,38 +49,38 @@ try {
 
 fs.mkdirSync(outDir, { recursive: true })
 
-let ok = 0
-let skipped = 0
-let failed = 0
+const targetOf = (bg) => path.join(outDir, bg.id + '.webp')
+const ready = (bg) => {
+  const t = targetOf(bg)
+  return fs.existsSync(t) && fs.statSync(t).size > 2048
+}
 
-for (const bg of BACKGROUNDS) {
-  const target = path.join(outDir, bg.id + '.webp')
-  if (!force && fs.existsSync(target) && fs.statSync(target).size > 2048) {
-    skipped += 1
-    continue
-  }
-  try {
-    /* 源站是 302 跳到实际图床，而且 CI 网络上偶尔会超时/半截，
-       单次失败一个就是这一张图从此缺席（界面只剩纯色），所以这里重试三轮 */
-    let raw = null
-    let reason = ''
-    for (let t = 1; t <= 3; t++) {
-      try {
-        const res = await fetch(bg.url, { redirect: 'follow', signal: AbortSignal.timeout(25000) })
-        if (!res.ok) throw new Error('HTTP ' + res.status)
-        const buf = Buffer.from(await res.arrayBuffer())
-        if (buf.length < 2048) throw new Error('返回内容过小 ' + buf.length)
-        const ct = String(res.headers.get('content-type') || '')
-        if (ct && !/image|octet-stream/.test(ct)) throw new Error('不是图片 ' + ct)
-        raw = buf
-        break
-      } catch (e) {
-        reason = e.message || String(e)
-        if (t < 3) await new Promise((r) => setTimeout(r, 1500 * t))
-      }
+/* 源站是 302 跳到实际图床，CI 的网络偶尔会超时或只回半截。
+   少一张就是那一张图在产物里永久缺席（手机上看就只剩纯色），所以宁可多试几轮。 */
+async function grab(bg, tries) {
+  let raw = null
+  let reason = ''
+  for (let t = 1; t <= tries; t++) {
+    try {
+      const res = await fetch(bg.url, { redirect: 'follow', signal: AbortSignal.timeout(25000) })
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      const buf = Buffer.from(await res.arrayBuffer())
+      if (buf.length < 2048) throw new Error('返回内容过小 ' + buf.length)
+      const ct = String(res.headers.get('content-type') || '')
+      if (ct && !/image|octet-stream/.test(ct)) throw new Error('不是图片 ' + ct)
+      raw = buf
+      break
+    } catch (e) {
+      reason = e.message || String(e)
+      if (t < tries) await sleep(Math.min(8000, 1000 * 2 ** (t - 1)))
     }
-    if (!raw) throw new Error(reason)
+  }
+  if (!raw) {
+    console.warn(`[backgrounds] ${bg.id} 失败：${reason}（界面退回纯色纸面）`)
+    return false
+  }
 
+  try {
     let out = raw
     if (sharp) {
       let pipe = sharp(raw).resize({ width: bg.width, withoutEnlargement: true })
@@ -92,13 +93,34 @@ for (const bg of BACKGROUNDS) {
         q -= 5
       }
     }
-    fs.writeFileSync(target, out)
-    ok += 1
+    fs.writeFileSync(targetOf(bg), out)
     console.log(`[backgrounds] ${bg.id} ${(out.length / 1024).toFixed(1)}KB`)
+    return true
   } catch (e) {
-    failed += 1
-    console.warn(`[backgrounds] ${bg.id} 失败：${e.message || e}（界面退回纯色纸面）`)
+    console.warn(`[backgrounds] ${bg.id} 压缩失败：${e.message || e}`)
+    return false
   }
 }
 
-console.log(`[backgrounds] 新增 ${ok}，已存在 ${skipped}，失败 ${failed}`)
+const todo = force ? BACKGROUNDS.slice() : BACKGROUNDS.filter((bg) => !ready(bg))
+const skipped = BACKGROUNDS.length - todo.length
+
+let ok = 0
+for (const bg of todo) {
+  if (await grab(bg, 4)) ok += 1
+}
+
+/* 第一轮里没下来的，整轮结束后再补一轮（此时网络往往已经缓过来） */
+let left = todo.filter((bg) => !ready(bg))
+if (left.length) {
+  console.warn(`[backgrounds] ${left.length} 张没下来，再补一轮：${left.map((bg) => bg.id).join(',')}`)
+  for (const bg of left) {
+    if (await grab(bg, 4)) ok += 1
+  }
+  left = todo.filter((bg) => !ready(bg))
+}
+
+console.log(
+  `[backgrounds] 新增 ${ok}，已存在 ${skipped}，失败 ${left.length}` +
+    (left.length ? '（' + left.map((bg) => bg.id).join(',') + '）' : '')
+)
