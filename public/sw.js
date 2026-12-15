@@ -6,7 +6,7 @@
  * 注意：所有路径都用相对写法（'./'），这样部署在根路径或子路径（GitHub Pages 项目页）
  * 都能正确解析。相对路径以本 sw.js 所在目录为基准。
  */
-const CACHE = 'changdu-v5'
+const CACHE = 'changdu-v6'
 
 const PRECACHE = [
   './',
