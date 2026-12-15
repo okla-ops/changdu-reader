@@ -58,6 +58,8 @@ const currentTitle = computed(() => {
    短章时位置直接被夹没，于是从第三章一路甩到第九章。 */
 const READ_LINE = 56 // 视口顶往下多少 px 算「读到这儿」，也让正文不贴着状态栏
 let keep = null
+/* 上一次铺出来的章号顺序：换范围时 DOM 还是旧的，得靠它对上元素 */
+let shownIds = []
 let growing = false
 /* 用户自己动过手就不再往回摆了 */
 let touched = false
@@ -97,8 +99,8 @@ function report(user = false) {
   const m = measure()
   if (!m) return
   currentChapter.value = m.index
-  /* 记下「视口顶这一章 + 章内偏移」，范围一变就靠它还回原位 */
-  keep = { i: m.index, off: m.off }
+  /* 记下「视口顶这一章」，范围一变就拿它当锚点补偿滚动位置 */
+  keep = { i: m.index }
   const pct = Math.min(100, Math.max(0, ((m.index + m.ratio) / Math.max(1, props.totalChapters)) * 100))
   posPct.value = Math.round(pct)
   emit('progress', { index: m.index, ratio: m.ratio, user })
@@ -157,6 +159,7 @@ function focusSlot() {
 
 onMounted(async () => {
   await nextTick()
+  shownIds = props.sections.map((s) => s.i)
   /* 先落一次 */
   placeAt(focusSlot(), props.restoreRatio)
   /* 手机浏览器有个老毛病：内容刚换完就设 scrollTop，会被它忽略、或者当场改回去。
@@ -180,28 +183,47 @@ onMounted(async () => {
 watch(
   () => props.sections.map((s) => s.i).join(','),
   async () => {
-    await nextTick()
     const sc = scrollerEl.value
     if (!sc) return
     growing = false
 
-    /* 铺的范围变了：把那章同一行放回原处，看到的位置不动 */
-    if (keep) {
-      const k = props.sections.findIndex((s) => s.i === keep.i)
-      const off = keep.off
-      keep = null
+    /* 铺的范围变了：拿「已经在这一章上的那个元素」当锚点。
+       先记下它在屏幕上的位置，铺完再看一次，差多少就把 scrollTop 补多少。
+       这样上面章节的标题外边距、元素高度怎么变都不影响，量的是同一个元素的实际位移，
+       看到的那句话不会动，也不会被拽去别的章。
+       注意：新范围此刻已经生效，DOM 还是旧的那一铺，所以「铺之前」必须用 shownIds 配元素；
+       用新范围去配旧 DOM 会整体错位，补偿量算成几千像素，越补越飞。 */
+    const anchorI = keep ? keep.i : null
+    let before = null
+    if (anchorI !== null) {
+      const oldK = shownIds.indexOf(anchorI)
+      const el = oldK >= 0 ? sectionEls[oldK] : null
+      if (el && el.isConnected) before = el.getBoundingClientRect().top
+    }
+
+    await nextTick()
+    shownIds = props.sections.map((s) => s.i)
+
+    if (anchorI !== null && before !== null) {
+      const k = props.sections.findIndex((s) => s.i === anchorI)
       const el = k >= 0 ? sectionEls[k] : null
       if (el && el.isConnected) {
-        sc.scrollTop = Math.max(0, topOf(el) + off - READ_LINE)
+        const delta = el.getBoundingClientRect().top - before
+        if (delta) sc.scrollTop = Math.max(0, sc.scrollTop + delta)
         lastTop = sc.scrollTop
         report()
         return
       }
     }
 
-    /* 兜底：这一章已经不在范围里了，就按存下来的进度放一次 */
-    chromeHidden.value = false
-    if (placeAt(focusSlot(), props.restoreRatio)) report()
+    /* 只有「还没量到过位置」的第一次铺，才照着 focus 落一次；之后绝不主动挪动 */
+    if (!keep) {
+      chromeHidden.value = false
+      if (placeAt(focusSlot(), props.restoreRatio)) report()
+      return
+    }
+    /* 锚点这一章已经不在范围里（人跳得太远）：原地不动，只把位置重新量一遍 */
+    report()
   }
 )
 

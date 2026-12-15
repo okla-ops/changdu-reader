@@ -191,14 +191,29 @@ async function loadShelf() {
    短章连着来的时候最明显。chapterIndex 由滚动位置一路报上来，范围就自然往前滑。 */
 const tailExtra = ref(0)
 const jumpSeq = ref(0)
+/* 一次铺一整块（9 节：上面 2 节、下面 6 节），只有人快读到块的边上时才整块挪一格。
+   以前是每跨一章就滑一次范围，短章区里每两百像素就要重排一次、再校正一次滚动，
+   手机上就是这样抖着抖着把人甩到别的章去的。 */
+const BLOCK = 9
+const winFrom = ref(0)
+
+function clampWin(i) {
+  const last = chapters.value.length - 1
+  const maxFrom = Math.max(0, last - BLOCK + 1)
+  return Math.max(0, Math.min(maxFrom, i))
+}
+
+/* 读到块的边上了才换块：上面剩不到 2 节，或者已经读到第 5 节 */
+function retuneWin(i) {
+  if (i < winFrom.value + 1) winFrom.value = clampWin(i - 2)
+  else if (i > winFrom.value + 4) winFrom.value = clampWin(i - 2)
+}
 
 const winRange = computed(() => {
   const last = chapters.value.length - 1
   if (last < 0) return { from: 0, to: -1 }
-  return {
-    from: Math.max(0, chapterIndex.value - 1),
-    to: Math.min(last, chapterIndex.value + 3 + tailExtra.value)
-  }
+  const from = Math.min(winFrom.value, last)
+  return { from, to: Math.min(last, from + BLOCK - 1 + tailExtra.value) }
 })
 
 const sections = computed(() => {
@@ -271,6 +286,7 @@ async function onOpen(item) {
     focusIndex.value = chapterIndex.value
     focusRatio.value = restoreRatio.value
     tailExtra.value = 0
+    winFrom.value = clampWin(chapterIndex.value - 2)
     jumpGuard = null
     jumpSeq.value += 1
     book.value = meta
@@ -318,6 +334,7 @@ function onProgress(p) {
   }
   /* 阅读位置就是视口顶那一章：铺的范围跟着它走 */
   if (p.index !== chapterIndex.value) chapterIndex.value = p.index
+  retuneWin(chapterIndex.value)
   pending = p
   clearTimeout(saveTimer)
   saveTimer = setTimeout(flush, 450)
@@ -378,6 +395,7 @@ function jumpTo(i) {
   focusRatio.value = 0
   tailExtra.value = 0
   /* 记下目标章：落位没到位就自己重来，不让它停在原来的位置 */
+  winFrom.value = clampWin(chapterIndex.value - 2)
   jumpGuard = { i: chapterIndex.value, at: Date.now(), retry: 0 }
   /* 让阅读页整个重铺一次，才能把选中的那一章顶到视口上 */
   jumpSeq.value += 1
@@ -387,7 +405,7 @@ function jumpTo(i) {
 }
 
 async function onRemove(item) {
-  const ok = window.confirm(`删除《${item.title}》？文件会从本机浏览器中移除。`)
+  const ok = window.confirm(`删除《${item.title}》？文件会从本机浏览器里移除。`)
   if (!ok) return
   await books.del(item.id)
   await files.del(item.id)
@@ -418,6 +436,7 @@ async function onReencode(enc) {
     focusIndex.value = 0
     focusRatio.value = 0
     tailExtra.value = 0
+    winFrom.value = 0
     jumpGuard = null
     jumpSeq.value += 1
     book.value = meta
