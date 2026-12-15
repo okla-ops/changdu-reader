@@ -1,6 +1,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import Splash from './components/Splash.vue'
+import Backdrop from './components/Backdrop.vue'
 import Welcome from './components/Welcome.vue'
 import Bookshelf from './components/Bookshelf.vue'
 import ImportPage from './components/ImportPage.vue'
@@ -13,6 +14,7 @@ import { books, files, progress } from './core/storage'
 import { detectEncoding, decode } from './core/encoding'
 import { buildChapters, chapterParagraphs } from './core/chapter'
 import { applyTheme } from './core/themes'
+import { pickScenes, getScene, sceneVars } from './core/scenes'
 
 const SETTINGS_KEY = 'changdu:settings'
 const ENTERED_KEY = 'changdu:entered'
@@ -26,7 +28,9 @@ const DEFAULT_SETTINGS = {
   pageWidth: 720,
   fontFamily: 'serif',
   cardAlpha: 0.9,
-  pure: false
+  pure: false,
+  /* 背景微动：整屏背景极慢漂移，关掉就完全静止（省电 / 头晕） */
+  motion: true
 }
 
 /* 老版本的三套配色映射到新的氛围主题，避免升级后一片空白 */
@@ -80,6 +84,21 @@ const entered = ref(localStorage.getItem(ENTERED_KEY) === '1')
 const view = ref(entered.value ? 'shelf' : 'welcome')
 /* 每次冷启动都先放一遍欢迎页（自动进、可点跳过） */
 const booting = ref(true)
+
+/* 壳层三屏各有自己的一张背景：欢迎、书架、导入，一次冷启动抽一组，
+   中途切视图不换，真正杀掉 App 重开才换 */
+const scenes = pickScenes()
+const scene = computed(() => {
+  if (booting.value || view.value === 'welcome') return getScene(scenes.splash)
+  if (view.value === 'shelf') return getScene(scenes.shelf)
+  if (view.value === 'import') return getScene(scenes.import)
+  /* 阅读页用自己的那张纸，不再盖场景图 */
+  return null
+})
+const motionOn = computed(() => settings.motion !== false)
+/* 场景配色挂到最外层，弹层（外观、目录、备份）也跟着纸色走；
+   阅读页 scene 为 null，仍然用用户自己选的那张纸 */
+const appTone = computed(() => (scene.value ? sceneVars(scene.value, 0.88) : {}))
 
 const shelf = ref([])
 const book = ref(null)
@@ -379,8 +398,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="app">
-    <Splash v-if="booting" @done="booting = false" />
+  <div class="app" :style="appTone">
+    <Transition name="scene">
+      <Backdrop v-if="scene" :key="scene.id" :scene="scene" :motion="motionOn ? 1 : 0" />
+    </Transition>
+
+    <Splash v-if="booting" :scene="scene" @done="booting = false" />
 
     <Welcome
       v-if="view === 'welcome'"
@@ -392,6 +415,7 @@ onMounted(async () => {
     <Bookshelf
       v-else-if="view === 'shelf'"
       :items="shelf"
+      :scene="scene"
       @import="view = 'import'"
       @open="onOpen"
       @open-fresh="onOpenFresh"
@@ -404,6 +428,7 @@ onMounted(async () => {
     <ImportPage
       v-else-if="view === 'import'"
       :items="shelf"
+      :scene="scene"
       :recent="recent"
       :commit="commitImport"
       @back="view = 'shelf'"
@@ -428,7 +453,7 @@ onMounted(async () => {
       @progress="onProgress"
     />
 
-    <BottomNav v-if="showNav" :active="navActive" @nav="go" />
+    <BottomNav v-if="showNav" :active="navActive" :scene="scene" @nav="go" />
 
     <TocPanel
       v-if="tocOpen && book"

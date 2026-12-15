@@ -79,8 +79,26 @@ textarea {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-image);
+  /* 背景交给 Backdrop 那一层（场景图可换、可动），这里只留纯色兜底。
+     isolation 让负 z-index 的场景层压在这块底色之上、内容之下 */
+  isolation: isolate;
+  background: var(--bg);
   transition: background 0.4s ease;
+}
+
+/* 换屏时背景交叉淡入，不闪白 */
+.scene-enter-active,
+.scene-leave-active {
+  transition: opacity 0.85s ease;
+}
+
+.scene-enter-from,
+.scene-leave-to {
+  opacity: 0;
+}
+
+.scene-leave-active {
+  z-index: -2;
 }
 
 /* ===== 通用按钮 ===== */
