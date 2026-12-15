@@ -53,7 +53,7 @@ const currentTitle = computed(() => {
 })
 
 /* 读到哪儿完全由滚动位置决定：把「视口顶那一章 + 章内偏移」报给书架层，
-   它据此铺出「上一章 … 往后几章」。范围一变，就按存档把那章同一行放回原处，
+   它据此铺出「上面几章 … 往后几章」。范围一变，就按存档把那章同一行放回原处，
    于是换范围时看到的字不动 —— 以前是算「离底 260px」再把负偏移夹成 0，
    短章时位置直接被夹没，于是从第三章一路甩到第九章。 */
 const READ_LINE = 56 // 视口顶往下多少 px 算「读到这儿」，也让正文不贴着状态栏
@@ -117,8 +117,9 @@ function onScroll() {
     else if (top < lastTop - 8) chromeHidden.value = false
     lastTop = top
     report(true)
-    /* 贴到底了、下面还有章：请书架层再铺一节，免得人卡在底上翻不动 */
-    if (!growing && props.moreBelow && top + sc.clientHeight >= sc.scrollHeight - 6) {
+    /* 快到块的底了、下面还有章：提前请书架层再铺一节。
+       以前是贴到底才要，那一下会卡住不动（滚动到最大值就上不去了） */
+    if (!growing && props.moreBelow && sc.scrollHeight - (top + sc.clientHeight) < 800) {
       growing = true
       emit('needMore')
     }
@@ -234,6 +235,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="reader" :class="{ flat: flat }">
+    <div class="page-bg"></div>
     <div class="edge top" :class="{ hide: chromeHidden }"></div>
 
     <header class="bar top" :class="{ hide: chromeHidden }">
@@ -289,12 +291,27 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-image);
-  background-attachment: fixed;
+  background: var(--bg);
   transition: background 0.4s ease;
 }
 
+/* 背景单独一层，固定不动；不挂在滚动容器里，也不进 .card。
+   iOS 上「滚动容器里放 fixed 背景」会让正文画面不重绘：手指在滑、字不跟着动，
+   只有外面那根进度条在变。 */
+.page-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image: var(--bg-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
 .scroller {
+  position: relative;
+  z-index: 1;
   flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -312,15 +329,10 @@ onBeforeUnmount(() => {
   padding: 26px 22px 30px;
   border-radius: 20px;
   background-color: var(--paper-bg);
-  background-image: var(--card-image, none);
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
-  background-repeat: no-repeat;
   border: 1px solid var(--line-soft);
   box-shadow: 0 16px 40px -30px rgba(24, 28, 40, 0.55);
-  backdrop-filter: blur(var(--paper-blur)) saturate(1.05);
-  -webkit-backdrop-filter: blur(var(--paper-blur)) saturate(1.05);
+  backdrop-filter: var(--paper-filter, none);
+  -webkit-backdrop-filter: var(--paper-filter, none);
   color: var(--fg);
   letter-spacing: 0.012em;
 }
@@ -390,12 +402,14 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background-attachment: fixed;
 }
 
-/* 上下栏跟着整页纸走，避免在纸上压出一条别的颜色 */
+/* 上下栏跟着整页纸走，避免在纸上压出一条别的颜色；
+   背景图模式下栏本身已接近不透明，不再做毛玻璃 —— 少一层合成层，iOS 少一个卡画面的由头 */
 .reader.flat .bar {
   background: color-mix(in srgb, var(--bg-elev) 94%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .reader.flat .edge.top {

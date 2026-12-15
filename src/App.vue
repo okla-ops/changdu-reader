@@ -191,9 +191,10 @@ async function loadShelf() {
    短章连着来的时候最明显。chapterIndex 由滚动位置一路报上来，范围就自然往前滑。 */
 const tailExtra = ref(0)
 const jumpSeq = ref(0)
-/* 一次铺一整块（9 节：上面 2 节、下面 6 节），只有人快读到块的边上时才整块挪一格。
-   以前是每跨一章就滑一次范围，短章区里每两百像素就要重排一次、再校正一次滚动，
-   手机上就是这样抖着抖着把人甩到别的章去的。 */
+/* 一次铺一整块：目标章上面 4 节、下面 4 节，下面再接、上面不动。
+   关键：一次阅读里「上面的内容永不消失」，所以滑动中一个 scrollTop 都不用改，
+   也不会重排上方内容 —— 手机上手滑到哪儿字就走到哪儿，不会被拽走、也不会画面定格。
+   上面的 4 节给「往回翻」留路；下面不够了就往后面接，接在后面不影响上面的位置。 */
 const BLOCK = 9
 const winFrom = ref(0)
 
@@ -201,12 +202,6 @@ function clampWin(i) {
   const last = chapters.value.length - 1
   const maxFrom = Math.max(0, last - BLOCK + 1)
   return Math.max(0, Math.min(maxFrom, i))
-}
-
-/* 读到块的边上了才换块：上面剩不到 2 节，或者已经读到第 5 节 */
-function retuneWin(i) {
-  if (i < winFrom.value + 1) winFrom.value = clampWin(i - 2)
-  else if (i > winFrom.value + 4) winFrom.value = clampWin(i - 2)
 }
 
 const winRange = computed(() => {
@@ -286,7 +281,7 @@ async function onOpen(item) {
     focusIndex.value = chapterIndex.value
     focusRatio.value = restoreRatio.value
     tailExtra.value = 0
-    winFrom.value = clampWin(chapterIndex.value - 2)
+    winFrom.value = clampWin(chapterIndex.value - 4)
     jumpGuard = null
     jumpSeq.value += 1
     book.value = meta
@@ -321,10 +316,13 @@ function onProgress(p) {
     if (p.user || p.index === jumpGuard.i) {
       /* 落到目标章了，或者用户自己又滑走了：以当前为准 */
       jumpGuard = null
-    } else if (Date.now() - jumpGuard.at < 1600 && jumpGuard.retry < 2) {
-      /* 没落到目标章：重新挂一次阅读页，让它照着目标章再落一遍 */
+    } else if (Date.now() - jumpGuard.at < 2400 && jumpGuard.retry < 3) {
+      /* 没落到目标章：重挂一次。第一次照常（上面留 4 节），
+         再不行就把目标章直接做成第一节 —— 那样正文顶上一定是它，
+         根本不需要把滚动位置写对，iOS 忽略写入也不怕 */
       jumpGuard.retry += 1
       jumpGuard.at = Date.now()
+      if (jumpGuard.retry >= 2) winFrom.value = Math.min(chapters.value.length - 1, jumpGuard.i)
       chapterIndex.value = jumpGuard.i
       jumpSeq.value += 1
       return
@@ -332,18 +330,18 @@ function onProgress(p) {
       jumpGuard = null
     }
   }
-  /* 阅读位置就是视口顶那一章：铺的范围跟着它走 */
+  /* 阅读位置就是视口顶那一章：只管进度，不动铺的范围 */
   if (p.index !== chapterIndex.value) chapterIndex.value = p.index
-  retuneWin(chapterIndex.value)
   pending = p
   clearTimeout(saveTimer)
   saveTimer = setTimeout(flush, 450)
 }
 
-/* 贴到底了但下面还有章：再铺一节出来 */
+/* 快到底了但下面还有章：再铺一节出来。
+   铺在下面对上面的位置没有任何影响，所以滑动中加也不用改 scrollTop */
 function onNeedMore() {
   if (!moreBelow.value) return
-  tailExtra.value = Math.min(tailExtra.value + 1, 8)
+  tailExtra.value = Math.min(tailExtra.value + 1, 400)
 }
 
 /* 立刻把进度落盘：跳章、重开都要以这一章为准。
@@ -395,7 +393,7 @@ function jumpTo(i) {
   focusRatio.value = 0
   tailExtra.value = 0
   /* 记下目标章：落位没到位就自己重来，不让它停在原来的位置 */
-  winFrom.value = clampWin(chapterIndex.value - 2)
+  winFrom.value = clampWin(chapterIndex.value - 4)
   jumpGuard = { i: chapterIndex.value, at: Date.now(), retry: 0 }
   /* 让阅读页整个重铺一次，才能把选中的那一章顶到视口上 */
   jumpSeq.value += 1

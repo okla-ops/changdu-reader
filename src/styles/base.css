@@ -14,7 +14,7 @@
   --danger: #cf4a3f;
   --danger-soft: rgba(207, 74, 63, 0.1);
   --paper-bg: rgba(255, 253, 248, 0.9);
-  --paper-blur: 8px;
+  --paper-filter: blur(8px) saturate(1.05);
   --shadow: 0 12px 40px rgba(36, 32, 24, 0.12);
   --shadow-sm: 0 2px 10px rgba(36, 32, 24, 0.06);
   --radius: 18px;
@@ -41,7 +41,9 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg-image) fixed;
+  /* 背景图不再铺在 body 上：.app 本身就是不透明的底色，
+     而 iOS 对「fixed 背景 + 滚动容器」很容易出现正文不重绘，统一交给各页自己的固定层 */
+  background: var(--bg);
   color: var(--fg);
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;

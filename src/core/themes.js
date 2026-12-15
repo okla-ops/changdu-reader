@@ -312,8 +312,12 @@ export function applyTheme(settings) {
   root.style.setProperty('--danger', dark ? '#ef6b60' : '#cf4a3f')
   root.style.setProperty('--danger-soft', dark ? 'rgba(239,107,96,0.14)' : 'rgba(207,74,63,0.1)')
   root.style.setProperty('--paper-bg', rgba(t.paper, Number(settings.cardAlpha ?? 0.9)))
-  /* 背景图模式下不做毛玻璃：磨砂会把画糊成一片色块，图就白铺了 */
-  root.style.setProperty('--paper-blur', tex ? '0px' : dark ? '10px' : '8px')
+  /* 背景图模式下不做毛玻璃：磨砂会把画糊成一片色块，图就白铺了；
+     而且滤镜会给正文纸另开一层合成层，iOS 上有时候就卡成「字不跟着滚」 */
+  root.style.setProperty(
+    '--paper-filter',
+    tex ? 'none' : `blur(${dark ? 10 : 8}px) saturate(1.05)`
+  )
   root.style.setProperty('--shadow', dark ? '0 12px 40px rgba(0, 0, 0, 0.5)' : '0 12px 40px rgba(36, 32, 24, 0.12)')
   root.dataset.mode = t.mode
 
