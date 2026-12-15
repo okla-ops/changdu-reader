@@ -30,23 +30,39 @@ const FONT_STACK = {
   kai: 'var(--kai)'
 }
 
-const paperStyle = computed(() => ({
-  maxWidth: props.settings.pageWidth + 'px',
-  fontSize: props.settings.fontSize + 'px',
-  lineHeight: String(props.settings.lineHeight),
-  fontFamily: FONT_STACK[props.settings.fontFamily] || FONT_STACK.serif
-}))
+/* 铺了背景图时，纸就是整页：不做一个浮在画上的方块，正文列靠内边距居中收窄 */
+const flat = computed(() => !!props.settings.texture && !props.settings.pure)
+
+const paperStyle = computed(() => {
+  const s = props.settings
+  return {
+    ...(flat.value ? {} : { maxWidth: s.pageWidth + 'px' }),
+    '--page-x': `max(20px, calc((100% - ${s.pageWidth}px) / 2))`,
+    fontSize: s.fontSize + 'px',
+    lineHeight: String(s.lineHeight),
+    fontFamily: FONT_STACK[s.fontFamily] || FONT_STACK.serif
+  }
+})
 
 const currentTitle = computed(() => {
   const sec = props.sections.find((s) => s.i === currentChapter.value)
   return sec ? sec.title : ''
 })
 
-const remaining = computed(() => {
-  const last = props.sections[props.sections.length - 1]
-  if (!last) return 0
-  return Math.max(0, props.totalChapters - (last.i + 1))
-})
+/* 读到接近底部就自动接下一章，不再要按钮：内容往下续，滚动位置不动 */
+const autoBusy = ref(false)
+let resumeOffset = 0
+
+function maybeAutoAdvance() {
+  const sc = scrollerEl.value
+  if (!sc || !props.hasMore || autoBusy.value) return
+  const gap = sc.scrollHeight - sc.scrollTop - sc.clientHeight
+  if (gap > 260) return
+  autoBusy.value = true
+  const second = sectionEls[1]
+  resumeOffset = second ? sc.scrollTop - topOf(second) : 0
+  emit('advance')
+}
 
 function setSec(k, el) {
   sectionEls[k] = el
@@ -96,6 +112,7 @@ function onScroll() {
     else if (top < lastTop - 8) chromeHidden.value = false
     lastTop = top
     report()
+    maybeAutoAdvance()
   })
 }
 
@@ -131,6 +148,7 @@ onMounted(async () => {
     sc.scrollTop = t + props.restoreRatio * first.offsetHeight
     lastTop = sc.scrollTop
     report()
+    maybeAutoAdvance()
   })
 })
 
@@ -142,14 +160,25 @@ watch(
     const sc = scrollerEl.value
     if (!sc) return
     if (nv === ov + 1) {
-      // 刚读完上一章：落到下一章开头
-      scrollToSection(1)
+      if (autoBusy.value) {
+        /* 自动接续：把原来的下一章顶上来，滚动位置按它内部的偏移还原，视觉上不跳 */
+        const first = sectionEls[0]
+        if (first) sc.scrollTop = topOf(first) + Math.max(0, resumeOffset)
+        autoBusy.value = false
+        resumeOffset = 0
+      } else {
+        // 从目录 / 进度跳进来：落到这一章开头
+        scrollToSection(1)
+      }
     } else {
       scrollToSection(0)
+      autoBusy.value = false
     }
     lastTop = sc.scrollTop
     chromeHidden.value = false
     report()
+    /* 短章节一屏放得下时不会有滚动事件，这里接着往下补，直到填满或读完 */
+    maybeAutoAdvance()
   }
 )
 
@@ -159,7 +188,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="reader">
+  <div class="reader" :class="{ flat: flat }">
     <div class="edge top" :class="{ hide: chromeHidden }"></div>
 
     <header class="bar top" :class="{ hide: chromeHidden }">
@@ -191,11 +220,7 @@ onBeforeUnmount(() => {
         </section>
 
         <div class="tail">
-          <template v-if="hasMore">
-            <button class="btn-ghost" @click="$emit('advance')">继续下一章</button>
-            <p class="tail-hint">后面还有 {{ remaining }} 章</p>
-          </template>
-          <p v-else class="tail-end">全书读完</p>
+          <p v-if="!hasMore" class="tail-end">全书读完</p>
         </div>
       </article>
     </div>
@@ -232,8 +257,8 @@ onBeforeUnmount(() => {
   padding: calc(64px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom));
 }
 
-/* 正文卡片：半透明纸 + 毛玻璃，背景氛围能透上来一点，但打字不费眼。
-   选了「信笺」类图纹时，--card-image 会把淡墨画压进卡片里当水印 */
+/* 正文纸面：渐变主题下是浮起的半透明纸卡 + 毛玻璃；
+   铺了背景图时由下面的 .flat 规则改成整页纸 */
 .card {
   margin: 0 auto;
   padding: 26px 22px 30px;
@@ -300,6 +325,37 @@ onBeforeUnmount(() => {
   font-size: 0.78em;
   color: var(--muted);
   letter-spacing: 0.04em;
+}
+
+/* ===== 铺了背景图：纸就是整页 ===== */
+/* 不做浮在画上的方块，也不留卡片外的空白：整页一张纸，正文列靠内边距居中 */
+.reader.flat .scroller {
+  padding: 0;
+}
+
+.reader.flat .card {
+  width: 100%;
+  min-height: 100%;
+  max-width: none;
+  margin: 0;
+  padding: calc(58px + env(safe-area-inset-top)) var(--page-x) calc(80px + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background-attachment: fixed;
+}
+
+/* 上下栏跟着整页纸走，避免在纸上压出一条别的颜色 */
+.reader.flat .bar {
+  background: color-mix(in srgb, var(--bg-elev) 94%, transparent);
+}
+
+.reader.flat .edge.top {
+  background: linear-gradient(to bottom, var(--bg-elev), transparent);
+}
+
+.reader.flat .edge.bottom {
+  background: linear-gradient(to top, var(--bg-elev), transparent);
 }
 
 /* ===== 上下两条栏 ===== */

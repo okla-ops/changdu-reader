@@ -172,8 +172,8 @@ export const THEME_GROUPS = ['纸感', '自然', '时段', '艺术', '纯色']
 
 /* 背景图：整页铺满一张画，自带一套配色。
  *  - 和上面的渐变主题是并列关系，选它就是整页背景，不再套主题色
- *  - veil 是压在图上的它自己的纸色薄膜（0.10–0.18），只为把对比压平到正文看得清
- *  - card 是这张图下建议的卡片不透明度：纸太厚会把画挡没
+ *  - veil 是压在图上的它自己的纸色薄膜（0.07），只为把对比压平到正文看得清
+ *  - card 是这张图下建议的纸面不透明度：纸太厚会把画挡没
  * 都是 WebP 静态资源（720 宽，单张 8–37KB，总共约 90KB），离线可用。
  */
 export const TEXTURES = [
@@ -189,8 +189,8 @@ export const TEXTURES = [
     muted: '#8a8477',
     line: '#e3dccd',
     accent: '#2f6bff',
-    veil: 0.14,
-    card: 0.6
+    veil: 0.07,
+    card: 0.5
   },
   {
     id: 'bamboo',
@@ -204,8 +204,8 @@ export const TEXTURES = [
     muted: '#858f84',
     line: '#dbe4d9',
     accent: '#3f7d4e',
-    veil: 0.16,
-    card: 0.62
+    veil: 0.07,
+    card: 0.52
   },
   {
     id: 'cloud',
@@ -219,8 +219,8 @@ export const TEXTURES = [
     muted: '#8f8672',
     line: '#e5dbc2',
     accent: '#9a6530',
-    veil: 0.16,
-    card: 0.66
+    veil: 0.07,
+    card: 0.56
   },
   {
     id: 'swordsman',
@@ -234,8 +234,8 @@ export const TEXTURES = [
     muted: '#848d99',
     line: '#dbe2e9',
     accent: '#3c6fd8',
-    veil: 0.18,
-    card: 0.64
+    veil: 0.07,
+    card: 0.54
   },
   {
     id: 'night',
@@ -249,8 +249,8 @@ export const TEXTURES = [
     muted: '#6f7686',
     line: '#232936',
     accent: '#7fa4ff',
-    veil: 0.1,
-    card: 0.58
+    veil: 0.07,
+    card: 0.5
   }
 ]
 
