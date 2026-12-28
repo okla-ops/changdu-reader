@@ -483,7 +483,7 @@ async function main() {
   const preSwitchTitle = (await pagedState()).title
   await setMode('scroll')
   const visAfterSwitch = await scrollTopVisibleIndex()
-  const expectedIdx = Number(preSwitchTitle.match(/第(\u005cd+)章/)?.[1] || 1) - 1
+  const expectedIdx = Number(new RegExp('第([0-9]+)章').exec(preSwitchTitle)?.[1] || 1) - 1
   check('从分页切回「上下」时仍停在当前章，不弹回旧窗口', visAfterSwitch === expectedIdx, { visAfterSwitch, expectedIdx, preSwitchTitle })
 
   // 分页下字号调整保持当前章
