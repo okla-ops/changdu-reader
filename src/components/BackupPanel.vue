@@ -102,7 +102,7 @@ async function onRestore(e) {
           </span>
           <span class="act-text">
             <span class="act-title">{{ working === 'export' ? '正在打包…' : '导出备份文件' }}</span>
-            <span class="act-sub">一个 json，含书目、正文和阅读进度</span>
+            <span class="act-sub">一个 json，含书目、正文、阅读进度和书签</span>
           </span>
         </button>
 
@@ -116,7 +116,7 @@ async function onRestore(e) {
           </span>
           <span class="act-text">
             <span class="act-title">{{ working === 'restore' ? '正在恢复…' : '从备份恢复' }}</span>
-            <span class="act-sub">同名书籍会被覆盖，进度一起回来</span>
+            <span class="act-sub">同名书籍会被覆盖，进度和书签一起回来</span>
           </span>
         </button>
         <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="onRestore" />
