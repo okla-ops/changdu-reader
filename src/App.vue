@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Splash from './components/Splash.vue'
 import Backdrop from './components/Backdrop.vue'
 import Welcome from './components/Welcome.vue'
@@ -8,11 +8,14 @@ import ImportPage from './components/ImportPage.vue'
 import Reader from './components/Reader.vue'
 import TocPanel from './components/TocPanel.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
+import ReaderSettings from './components/ReaderSettings.vue'
+import SearchPanel from './components/SearchPanel.vue'
 import BackupPanel from './components/BackupPanel.vue'
 import BottomNav from './components/BottomNav.vue'
-import { books, files, progress } from './core/storage'
-import { detectEncoding, decode } from './core/encoding'
+import { books, files, progress, bookmarks as bookmarkStore } from './core/storage'
+import { decode } from './core/encoding'
 import { buildChapters, chapterParagraphs } from './core/chapter'
+import { mapFromParagraphs } from './core/readerText'
 import { applyTheme } from './core/themes'
 import { pickScenes, getScene, sceneVars } from './core/scenes'
 
@@ -21,19 +24,22 @@ const ENTERED_KEY = 'changdu:entered'
 const RECENT_KEY = 'changdu:recent'
 
 const DEFAULT_SETTINGS = {
-  theme: 'paper',
+  theme: 'parchment',
   texture: '',
-  fontSize: 19,
-  lineHeight: 1.95,
+  fontSize: 20,
+  lineHeight: 1.85,
   pageWidth: 720,
   fontFamily: 'serif',
-  cardAlpha: 0.9,
+  cardAlpha: 0.38,
   pure: false,
-  /* 背景微动：整屏背景极慢漂移，关掉就完全静止（省电 / 头晕） */
-  motion: true
+  motion: true,
+  pageMode: 'scroll',
+  brightness: 1,
+  paraSpacing: 0.85,
+  marginX: 22
 }
 
-/* 老版本的三套配色映射到新的氛围主题，避免升级后一片空白 */
+/* 老版本的三套配色映射到主题，避免升级后一片空白 */
 const THEME_MIGRATE = { paper: 'paper', sepia: 'parchment', dark: 'graphite' }
 
 function loadSettings() {
@@ -44,18 +50,17 @@ function loadSettings() {
     const merged = {
       ...DEFAULT_SETTINGS,
       ...saved,
-      theme: THEME_MIGRATE[saved.theme] || saved.theme || 'paper'
+      theme: THEME_MIGRATE[saved.theme] || saved.theme || 'parchment'
     }
-    /* 老版本的图纹是压在卡片里的水印，卡片几乎不透明；
-       背景图改成整页铺后要放透一次，否则整页纸把画全挡住。只迁移一次，用户之后可自己调 */
     if (merged.texture && !merged.alphaFit && Number(merged.cardAlpha) > 0.78) {
       merged.cardAlpha = 0.62
       merged.alphaFit = 1
     }
-    /* 卡片改成整页纸后，同一浓度会显得更厚，再放透一次 */
-    if (merged.texture && !merged.alphaFit2 && Number(merged.cardAlpha) > 0.52) {
-      merged.cardAlpha = 0.52
-      merged.alphaFit2 = 1
+    /* 番茄式整页纸膜比旧卡片薄，升级后默认放透背景图；只迁一次，用户之后可调 */
+    if (!merged.fanqieDefaults) {
+      if (!merged.texture) merged.theme = 'parchment'
+      if (merged.texture) merged.cardAlpha = 0.38
+      merged.fanqieDefaults = 1
     }
     return merged
   } catch (e) {
@@ -64,7 +69,6 @@ function loadSettings() {
 }
 
 const settings = reactive(loadSettings())
-/* 挂载前先把配色写进 CSS 变量，避免欢迎页第一帧是白底 */
 applyTheme(settings)
 
 watch(
@@ -82,22 +86,16 @@ watch(
 
 const entered = ref(localStorage.getItem(ENTERED_KEY) === '1')
 const view = ref(entered.value ? 'shelf' : 'welcome')
-/* 每次冷启动都先放一遍欢迎页（自动进、可点跳过） */
 const booting = ref(true)
 
-/* 壳层三屏各有自己的一张背景：欢迎、书架、导入，一次冷启动抽一组，
-   中途切视图不换，真正杀掉 App 重开才换 */
 const scenes = pickScenes()
 const scene = computed(() => {
   if (booting.value || view.value === 'welcome') return getScene(scenes.splash)
   if (view.value === 'shelf') return getScene(scenes.shelf)
   if (view.value === 'import') return getScene(scenes.import)
-  /* 阅读页用自己的那张纸，不再盖场景图 */
   return null
 })
 const motionOn = computed(() => settings.motion !== false)
-/* 场景配色挂到最外层，弹层（外观、目录、备份）也跟着纸色走；
-   阅读页 scene 为 null，仍然用用户自己选的那张纸 */
 const appTone = computed(() => (scene.value ? sceneVars(scene.value, 0.88) : {}))
 
 const shelf = ref([])
@@ -106,13 +104,15 @@ const text = ref('')
 const chapters = ref([])
 const chapterIndex = ref(0)
 const restoreRatio = ref(0)
-/* 打开一本 / 从目录点进来，要落到的那一章和它内部的比例。
-   窗口里还带着上一章，所以不能默认「第一节就是目标」 */
 const focusIndex = ref(0)
 const focusRatio = ref(0)
+const focusCharOffset = ref(null)
 const tocOpen = ref(false)
+const readerSettingsOpen = ref(false)
 const settingsOpen = ref(false)
+const searchOpen = ref(false)
 const backupOpen = ref(false)
+const bookmarks = ref([])
 const toast = ref('')
 const recent = ref(loadRecent())
 
@@ -185,18 +185,23 @@ async function loadShelf() {
     .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0))
 }
 
-/* 阅读页铺的范围：视口顶那一章前后各留几节。
-   上面留一节是为了能往回翻 —— 只给当前和下一章时，从目录跳进某一章后头顶是空的，
-   想往上翻根本没东西可滚。下面留几节是为了「这章还没读完就贴到底」不至于发生，
-   短章连着来的时候最明显。chapterIndex 由滚动位置一路报上来，范围就自然往前滑。 */
+/* 上下滚动模式继续用「窗口只增不减」策略，保证手指滑动不被重排拽走。
+   分页模式每次只排当前一章，章节内容由 chapterDataAt 现取并缓存。 */
+const BLOCK = 9
 const tailExtra = ref(0)
 const jumpSeq = ref(0)
-/* 一次铺一整块：目标章上面 4 节、下面 4 节，下面再接、上面不动。
-   关键：一次阅读里「上面的内容永不消失」，所以滑动中一个 scrollTop 都不用改，
-   也不会重排上方内容 —— 手机上手滑到哪儿字就走到哪儿，不会被拽走、也不会画面定格。
-   上面的 4 节给「往回翻」留路；下面不够了就往后面接，接在后面不影响上面的位置。 */
-const BLOCK = 9
 const winFrom = ref(0)
+let chapterCache = new Map()
+
+function chapterDataAt(i) {
+  const n = clampIndex(i)
+  if (chapterCache.has(n)) return chapterCache.get(n)
+  const ch = chapters.value[n]
+  if (!ch) return { i: n, title: '', paragraphs: [] }
+  const d = { i: n, title: ch.title, paragraphs: chapterParagraphs(text.value, ch) }
+  chapterCache.set(n, d)
+  return d
+}
 
 function clampWin(i) {
   const last = chapters.value.length - 1
@@ -215,22 +220,25 @@ const sections = computed(() => {
   const { from, to } = winRange.value
   const out = []
   for (let i = from; i <= to; i++) {
-    const ch = chapters.value[i]
-    if (!ch) break
-    out.push({ i, title: ch.title, paragraphs: chapterParagraphs(text.value, ch) })
+    if (!chapters.value[i]) break
+    out.push(chapterDataAt(i))
   }
   return out
 })
 
-/* 铺到的最后一节后面还有章 */
 const moreBelow = computed(() => winRange.value.to < chapters.value.length - 1)
+const modalOpen = computed(
+  () => tocOpen.value || readerSettingsOpen.value || searchOpen.value || backupOpen.value
+)
 
-/* 导入页把解析好的书目交过来，这里统一写库 */
 async function commitImport(plan) {
   const ids = []
   for (const item of plan) {
     const id = item.replaceId || uid()
-    if (item.replaceId) await progress.del(id)
+    if (item.replaceId) {
+      await progress.del(id)
+      await clearBookBookmarks(id)
+    }
     await files.put(id, item.buffer)
     await books.put({
       id,
@@ -255,6 +263,23 @@ async function openById(id) {
   await onOpen(item || { id })
 }
 
+async function loadBookmarksFor(bookId) {
+  try {
+    bookmarks.value = await bookmarkStore.forBook(bookId)
+  } catch (e) {
+    bookmarks.value = []
+  }
+}
+
+async function clearBookBookmarks(bookId) {
+  try {
+    const list = await bookmarkStore.forBook(bookId)
+    for (const b of list) await bookmarkStore.del(b.id)
+  } catch (e) {
+    /* 老库或无书签时忽略 */
+  }
+}
+
 async function onOpen(item) {
   if (!item || !item.id) return
   try {
@@ -276,25 +301,29 @@ async function onOpen(item) {
     const p = await progress.get(meta.id)
     text.value = full
     chapters.value = toc
+    chapterCache = new Map()
     chapterIndex.value = clampIndex(p ? p.index : 0)
     restoreRatio.value = p ? p.ratio || 0 : 0
     focusIndex.value = chapterIndex.value
     focusRatio.value = restoreRatio.value
+    focusCharOffset.value = p && Number.isFinite(p.charOffset) ? p.charOffset : null
     tailExtra.value = 0
     winFrom.value = clampWin(chapterIndex.value - 4)
     jumpGuard = null
     jumpSeq.value += 1
     book.value = meta
     tocOpen.value = false
+    readerSettingsOpen.value = false
+    searchOpen.value = false
     settingsOpen.value = false
     backupOpen.value = false
+    await loadBookmarksFor(meta.id)
     view.value = 'reader'
   } catch (e) {
     say('打开失败：' + (e.message || e))
   }
 }
 
-/* 从头开始：清掉这本的进度再打开 */
 async function onOpenFresh(item) {
   if (!item || !item.id) return
   await progress.del(item.id)
@@ -304,22 +333,15 @@ async function onOpenFresh(item) {
 
 let saveTimer = null
 let pending = null
-
-/* 从目录点进来时，把「我要落到第几章」记一下：
-   刚铺好的一瞬间，旧位置的滚动透传上来 / 浏览器自己调整滚动，都会报一个别的章号，
-   要是照单全收，跳过去的位置当场被顶回去，看着就像点了没反应。 */
 let jumpGuard = null
 
 function onProgress(p) {
   if (!book.value) return
+  if (jumpGuard && settings.pageMode !== 'scroll') jumpGuard = null
   if (jumpGuard) {
     if (p.user || p.index === jumpGuard.i) {
-      /* 落到目标章了，或者用户自己又滑走了：以当前为准 */
       jumpGuard = null
     } else if (Date.now() - jumpGuard.at < 2400 && jumpGuard.retry < 3) {
-      /* 没落到目标章：重挂一次。第一次照常（上面留 4 节），
-         再不行就把目标章直接做成第一节 —— 那样正文顶上一定是它，
-         根本不需要把滚动位置写对，iOS 忽略写入也不怕 */
       jumpGuard.retry += 1
       jumpGuard.at = Date.now()
       if (jumpGuard.retry >= 2) winFrom.value = Math.min(chapters.value.length - 1, jumpGuard.i)
@@ -330,27 +352,21 @@ function onProgress(p) {
       jumpGuard = null
     }
   }
-  /* 阅读位置就是视口顶那一章：只管进度，不动铺的范围 */
   if (p.index !== chapterIndex.value) chapterIndex.value = p.index
-  pending = p
+  pending = { index: p.index, ratio: p.ratio || 0, charOffset: p.charOffset }
   clearTimeout(saveTimer)
   saveTimer = setTimeout(flush, 450)
 }
 
-/* 快到底了但下面还有章：再铺一节出来。
-   铺在下面对上面的位置没有任何影响，所以滑动中加也不用改 scrollTop */
 function onNeedMore() {
   if (!moreBelow.value) return
   tailExtra.value = Math.min(tailExtra.value + 1, 400)
 }
 
-/* 立刻把进度落盘：跳章、重开都要以这一章为准。
-   手机上的页面可能被系统回收重载，回来时读的是这份进度，
-   要是还存着上次那章，重载后就又“跳回”原处了 */
-function saveNow(index, ratio) {
+function saveNow(index, ratio, charOffset) {
   if (!book.value) return
   clearTimeout(saveTimer)
-  pending = { index, ratio }
+  pending = { index, ratio, charOffset }
   flush()
 }
 
@@ -360,6 +376,7 @@ async function flush() {
     bookId: book.value.id,
     index: pending.index,
     ratio: pending.ratio,
+    charOffset: pending.charOffset,
     updatedAt: Date.now()
   }
   pending = null
@@ -381,25 +398,78 @@ async function closeBook() {
   book.value = null
   text.value = ''
   chapters.value = []
+  chapterCache.clear()
   settingsOpen.value = false
+  readerSettingsOpen.value = false
+  searchOpen.value = false
   tocOpen.value = false
   view.value = 'shelf'
   await loadShelf()
 }
 
-function jumpTo(i) {
-  chapterIndex.value = clampIndex(i)
-  focusIndex.value = chapterIndex.value
-  focusRatio.value = 0
+function jumpToLocation(loc) {
+  const rawI = typeof loc === 'object' && loc !== null ? loc.index : loc
+  const i = clampIndex(Number(rawI))
+  const ch = chapterDataAt(i)
+  const map = mapFromParagraphs(ch.paragraphs)
+  const off =
+    typeof loc === 'object' && loc !== null && Number.isFinite(loc.charOffset)
+      ? Math.max(0, Math.min(map.length, Math.floor(loc.charOffset)))
+      : 0
+
+  chapterIndex.value = i
+  focusIndex.value = i
+  focusCharOffset.value = off
+  focusRatio.value = map.length ? off / map.length : 0
   tailExtra.value = 0
-  /* 记下目标章：落位没到位就自己重来，不让它停在原来的位置 */
-  winFrom.value = clampWin(chapterIndex.value - 4)
-  jumpGuard = { i: chapterIndex.value, at: Date.now(), retry: 0 }
-  /* 让阅读页整个重铺一次，才能把选中的那一章顶到视口上 */
+  winFrom.value = clampWin(i - 4)
+  /* 分页用 transform 摆页，不依赖 scrollTop；上下滚动继续启用 iPhone 定位兜底 */
+  jumpGuard = settings.pageMode === 'scroll' ? { i, at: Date.now(), retry: 0 } : null
   jumpSeq.value += 1
   tocOpen.value = false
-  /* 进度当场存成这一章：之后无论怎么重载，回来的都是这一章 */
-  saveNow(chapterIndex.value, 0)
+  searchOpen.value = false
+  readerSettingsOpen.value = false
+  saveNow(i, focusRatio.value, off)
+}
+
+async function onToggleBookmark(payload) {
+  if (!book.value || !payload) return
+  const idx = clampIndex(payload.index)
+  const pi = payload.paraIndex || 0
+  const existing = bookmarks.value.find((b) => b.index === idx && (b.paraIndex || 0) === pi)
+  try {
+    if (existing) {
+      await bookmarkStore.del(existing.id)
+      bookmarks.value = bookmarks.value.filter((b) => b.id !== existing.id)
+      say('已移除书签')
+    } else {
+      const rec = {
+        id: uid(),
+        bookId: book.value.id,
+        index: idx,
+        paraIndex: pi,
+        charOffset: payload.charOffset || 0,
+        chapterTitle: payload.chapterTitle || chapterDataAt(idx).title,
+        excerpt: payload.excerpt || '',
+        createdAt: Date.now()
+      }
+      await bookmarkStore.put(rec)
+      bookmarks.value = [...bookmarks.value, rec]
+      say('已加入书签')
+    }
+  } catch (e) {
+    say('书签保存失败：' + (e.message || e))
+  }
+}
+
+async function removeBookmark(id) {
+  try {
+    await bookmarkStore.del(id)
+    bookmarks.value = bookmarks.value.filter((b) => b.id !== id)
+    say('已删除书签')
+  } catch (e) {
+    say('删除失败')
+  }
 }
 
 async function onRemove(item) {
@@ -408,6 +478,7 @@ async function onRemove(item) {
   await books.del(item.id)
   await files.del(item.id)
   await progress.del(item.id)
+  await clearBookBookmarks(item.id)
   await loadShelf()
   say('已删除')
 }
@@ -429,16 +500,19 @@ async function onReencode(enc) {
     await books.put(meta)
     text.value = full
     chapters.value = toc
+    chapterCache = new Map()
     chapterIndex.value = 0
     restoreRatio.value = 0
     focusIndex.value = 0
     focusRatio.value = 0
+    focusCharOffset.value = 0
     tailExtra.value = 0
     winFrom.value = 0
     jumpGuard = null
     jumpSeq.value += 1
     book.value = meta
     settingsOpen.value = false
+    readerSettingsOpen.value = false
     await loadShelf()
     say('已按 ' + enc + ' 重新解码')
   } catch (e) {
@@ -448,6 +522,18 @@ async function onReencode(enc) {
 
 function updateSetting({ key, value }) {
   settings[key] = value
+}
+
+function patchSettings(patch) {
+  if (!patch) return
+  if (patch.pageMode === 'scroll' && settings.pageMode !== 'scroll' && book.value) {
+    /* 分页模式不铺多章窗口，切回上下前先按当前章对齐窗口，避免退回旧窗口范围 */
+    const cur = clampIndex(chapterIndex.value)
+    winFrom.value = clampWin(cur - 4)
+    tailExtra.value = 0
+    jumpGuard = null
+  }
+  for (const k of Object.keys(patch)) settings[k] = patch[k]
 }
 
 /* ===== 导航 ===== */
@@ -478,14 +564,25 @@ const navActive = computed(() => {
 
 const showNav = computed(() => view.value === 'shelf' || view.value === 'import')
 
+function onGlobalKey(e) {
+  if (e.key !== 'Escape') return
+  if (searchOpen.value) searchOpen.value = false
+  else if (readerSettingsOpen.value) readerSettingsOpen.value = false
+  else if (tocOpen.value) tocOpen.value = false
+}
+
 onMounted(async () => {
   applyTheme(settings)
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch (e) { /* 忽略 */ }
+  window.addEventListener('keydown', onGlobalKey)
   try {
     await loadShelf()
   } catch (e) {
     say('本地存储不可用：' + (e.message || e))
   }
 })
+
+onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 </script>
 
 <template>
@@ -532,17 +629,26 @@ onMounted(async () => {
       v-else
       :key="(book ? book.id + ':' + book.encoding : 'reader') + ':' + jumpSeq"
       :sections="sections"
+      :chapter-at="chapterDataAt"
       :settings="settings"
       :book-title="book ? book.title : ''"
       :more-below="moreBelow"
       :total-chapters="chapters.length"
       :restore-ratio="focusRatio"
       :focus-i="focusIndex"
+      :start-offset="focusCharOffset"
+      :bookmarks="bookmarks"
+      :modal-open="modalOpen"
       @back="closeBook"
       @toc="tocOpen = true"
-      @settings="settingsOpen = true"
+      @settings="readerSettingsOpen = true"
+      @bookmark="onToggleBookmark"
+      @search="searchOpen = true"
       @need-more="onNeedMore"
       @progress="onProgress"
+      @jump="jumpToLocation"
+      @restart="book && onOpenFresh(book)"
+      @patch="patchSettings"
     />
 
     <BottomNav v-if="showNav" :active="navActive" :scene="scene" @nav="go" />
@@ -551,10 +657,32 @@ onMounted(async () => {
       v-if="tocOpen && book"
       :chapters="chapters"
       :current="chapterIndex"
-      @pick="jumpTo"
+      :book-title="book.title"
+      :bookmarks="bookmarks"
+      @pick="jumpToLocation"
+      @remove-bookmark="removeBookmark"
       @close="tocOpen = false"
     />
 
+    <ReaderSettings
+      v-if="readerSettingsOpen && book"
+      :settings="settings"
+      :encoding="book.encoding"
+      @patch="patchSettings"
+      @reencode="onReencode"
+      @close="readerSettingsOpen = false"
+    />
+
+    <SearchPanel
+      v-if="searchOpen && book"
+      :text="text"
+      :chapters="chapters"
+      :book-title="book.title"
+      @pick="jumpToLocation"
+      @close="searchOpen = false"
+    />
+
+    <!-- 书架「阅读外观」仍然用全局外观面板 -->
     <SettingsPanel
       v-if="settingsOpen"
       :settings="settings"
@@ -576,3 +704,9 @@ onMounted(async () => {
     <div v-if="toast" class="toast">{{ toast }}</div>
   </div>
 </template>
+
+<style scoped>
+.toast {
+  z-index: 120;
+}
+</style>
