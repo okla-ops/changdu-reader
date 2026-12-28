@@ -1,4 +1,4 @@
-import { books, files, progress } from './storage'
+import { books, files, progress, bookmarks } from './storage'
 
 function toBase64(buffer) {
   const bytes = new Uint8Array(buffer)
@@ -28,12 +28,13 @@ function stamp() {
  * 存在意义：iOS Safari 会清理长期未访问站点的本地数据，用户需要一份能带走的副本。
  */
 export async function exportBackup() {
-  const [metas, progs] = await Promise.all([books.all(), progress.all()])
+  const [metas, progs, marks] = await Promise.all([books.all(), progress.all(), bookmarks.all()])
   const payload = {
     app: 'changdu-reader',
     version: 1,
     exportedAt: new Date().toISOString(),
     progress: progs,
+    bookmarks: marks,
     books: []
   }
   for (const meta of metas) {
@@ -75,6 +76,11 @@ export async function importBackup(file) {
   if (Array.isArray(payload.progress)) {
     for (const p of payload.progress) {
       if (p && p.bookId) await progress.put(p)
+    }
+  }
+  if (Array.isArray(payload.bookmarks)) {
+    for (const b of payload.bookmarks) {
+      if (b && b.id && b.bookId) await bookmarks.put(b)
     }
   }
   return { books: count }

@@ -4,15 +4,15 @@
  * 为什么不用 localStorage：一本书动辄几 MB，localStorage 上限 5MB 且只能存字符串，
  * 存不下就是静默失败，最难排查。
  *
- * 为什么拆成三个 store：
- *  - books  只放元数据（书名、字数、目录），书架列表只读它，不碰文件内容
- *  - files  单独放 ArrayBuffer，只有真正打开某本书时才读
- *  - progress 阅读进度，很小，可频繁写
- * 列表页如果连文件一起读，二十本书就是几十 MB 的内存，白白卡住手机。
+ * 为什么拆成四个 store：
+ *  - books     只放元数据（书名、字数、目录），书架列表只读它，不碰文件内容
+ *  - files     单独放 ArrayBuffer，只有真正打开某本书时才读
+ *  - progress  阅读进度，很小，可频繁写
+ *  - bookmarks 本地书签（v2 新增，按 bookId 建索引）
  */
 
 const DB_NAME = 'changdu-reader'
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 let dbPromise = null
 
@@ -29,6 +29,10 @@ function openDb() {
       if (!db.objectStoreNames.contains('books')) db.createObjectStore('books', { keyPath: 'id' })
       if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' })
       if (!db.objectStoreNames.contains('progress')) db.createObjectStore('progress', { keyPath: 'bookId' })
+      if (!db.objectStoreNames.contains('bookmarks')) {
+        const store = db.createObjectStore('bookmarks', { keyPath: 'id' })
+        store.createIndex('bookId', 'bookId', { unique: false })
+      }
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -79,8 +83,17 @@ export const progress = {
   del: (bookId) => run('progress', 'readwrite', (s) => s.delete(bookId))
 }
 
+export const bookmarks = {
+  put: (rec) => run('bookmarks', 'readwrite', (s) => s.put(rec)),
+  all: () => run('bookmarks', 'readonly', (s) => s.getAll()),
+  forBook: async (bookId) =>
+    (await run('bookmarks', 'readonly', (s) => s.index('bookId').getAll(bookId))) || [],
+  del: (id) => run('bookmarks', 'readwrite', (s) => s.delete(id))
+}
+
 export async function clearAll() {
   await run('books', 'readwrite', (s) => s.clear())
   await run('files', 'readwrite', (s) => s.clear())
   await run('progress', 'readwrite', (s) => s.clear())
+  await run('bookmarks', 'readwrite', (s) => s.clear())
 }
