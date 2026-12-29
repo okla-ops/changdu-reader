@@ -10,12 +10,12 @@ const props = defineProps({
   scene: { type: Object, default: null }
 })
 
-/* 这一屏自己的背景图带一套配色，挂到根节点上，卡片和字跟着变 */
-const tone = computed(() => sceneVars(props.scene, 0.6))
+/* 这一屏自己的背景图带一套配色：行内垫一层柔和纸色（不磨砂），保证字清楚、背景图干净 */
+const tone = computed(() => sceneVars(props.scene, 0.78))
 
 const emit = defineEmits(['import', 'open', 'open-fresh', 'remove', 'toast', 'backup', 'settings'])
 
-const { showTip, canPrompt, isIOS, install, dismiss } = useInstall()
+const { showTip, canPrompt, isIOS, install } = useInstall()
 
 const searchOpen = ref(false)
 const query = ref('')
@@ -46,15 +46,16 @@ const shown = computed(() => {
   return out
 })
 
-/* 接着读：优先取"读到了一半、进度最大"的那本，其次取第一本 */
-const continueItem = computed(() => {
-  if (!props.items.length) return null
-  const started = props.items.filter((b) => (b.pct || 0) > 0 && (b.pct || 0) < 100)
-  if (started.length) return started.reduce((a, b) => ((b.pct || 0) > (a.pct || 0) ? b : a))
-  const done = props.items.filter((b) => (b.pct || 0) >= 100)
-  if (done.length) return done[0]
-  return null
-})
+function onInstallTap() {
+  menuOpen.value = false
+  if (canPrompt.value) {
+    install()
+  } else if (isIOS.value) {
+    emit('toast', '在 Safari 点底部「分享」→「添加到主屏幕」即可安装')
+  } else {
+    emit('toast', '在浏览器菜单里选「添加到主屏幕」即可安装')
+  }
+}
 
 function closeSearch() {
   searchOpen.value = false
@@ -91,10 +92,7 @@ function onAction(kind) {
 <template>
   <div class="shelf" :style="tone">
     <header class="shelf-head">
-      <div class="brand">
-        <span class="brand-mark">读</span>
-        <span class="brand-name">长读</span>
-      </div>
+      <h1 class="brand-title">书架</h1>
       <div class="head-actions">
         <button class="icon-btn" aria-label="搜索" @click="searchOpen = !searchOpen">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -123,41 +121,15 @@ function onAction(kind) {
       <button class="search-cancel" @click="closeSearch">取消</button>
     </div>
 
-    <div v-if="showTip" class="install-tip">
-      <span class="tip-text">
-        <template v-if="isIOS">在 Safari 点底部「分享」→「添加到主屏幕」，就能像 App 一样离线阅读。</template>
-        <template v-else>可以把这个页面装到桌面，断网也能读。</template>
-      </span>
-      <button v-if="canPrompt" class="tip-btn" @click="install">安装</button>
-      <button class="tip-close" aria-label="关闭提示" @click="dismiss">×</button>
-    </div>
-
     <!-- 空书架 -->
     <div v-if="!items.length" class="empty">
-      <div class="empty-mark"><span>读</span></div>
       <p class="empty-title">书架还是空的</p>
-      <p class="empty-desc">
-        选一个你设备上的 txt 或 md，从这里开始读。<br />
-        文件不会上传，只留在这台设备的浏览器里。
-      </p>
+      <p class="empty-desc">导入设备上的 txt 或 md，文件只留在本机。</p>
       <button class="btn-primary" @click="$emit('import')">导入第一本书</button>
       <button class="empty-restore" @click="$emit('backup')">或从备份恢复</button>
     </div>
 
     <div v-else class="list-wrap">
-      <!-- 接着读 -->
-      <button v-if="continueItem" class="resume" @click="$emit('open', continueItem)">
-        <span class="resume-cover" :style="coverStyle(continueItem.title)">
-          {{ firstChar(continueItem.title) }}
-        </span>
-        <span class="resume-body">
-          <span class="resume-kicker">接着上次读</span>
-          <span class="resume-title">{{ continueItem.title }}</span>
-          <span class="resume-bar"><i :style="{ width: (continueItem.pct || 0) + '%' }"></i></span>
-        </span>
-        <span class="resume-pct">{{ continueItem.pct || 0 }}%</span>
-      </button>
-
       <p v-if="query && !shown.length" class="no-result">没有匹配的书</p>
 
       <ul class="book-list">
@@ -167,7 +139,6 @@ function onAction(kind) {
             <span class="info">
               <span class="book-title">{{ b.title }}</span>
               <span class="book-meta">{{ metaOf(b) }}</span>
-              <span class="book-bar"><i :style="{ width: b.pct + '%' }"></i></span>
             </span>
             <span class="book-pct">{{ b.pct }}%</span>
           </button>
@@ -181,7 +152,7 @@ function onAction(kind) {
         </li>
       </ul>
 
-      <p class="shelf-note">本工具不提供任何书籍内容 · iOS 长期不用会清理本地数据，重要内容请定期备份</p>
+      <p class="shelf-note">书籍仅保存在本机 · 重要内容请定期备份</p>
     </div>
 
     <!-- 顶栏更多菜单 -->
@@ -201,6 +172,7 @@ function onAction(kind) {
         </svg>
       </button>
       <div class="menu-sep"></div>
+      <button v-if="showTip" class="menu-item" @click="onInstallTap">安装到主屏幕</button>
       <button class="menu-item" @click="menuOpen = false; $emit('settings')">阅读外观</button>
       <button class="menu-item" @click="menuOpen = false; $emit('backup')">备份与恢复</button>
     </div>
@@ -233,37 +205,16 @@ function onAction(kind) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: calc(12px + env(safe-area-inset-top)) 14px 10px 20px;
+  padding: calc(16px + env(safe-area-inset-top)) 14px 12px 22px;
   flex: none;
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
-.brand-mark {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.brand-title {
+  margin: 0;
   font-family: var(--serif);
-  font-size: 16px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-}
-
-.brand-name {
-  font-family: var(--serif);
-  font-size: 17px;
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.12em;
 }
 
 .head-actions {
@@ -303,45 +254,6 @@ function onAction(kind) {
   padding: 6px 4px;
 }
 
-/* ===== 安装提示 ===== */
-.install-tip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 16px 8px;
-  padding: 9px 12px 9px 14px;
-  border-radius: 14px;
-  background: var(--accent-soft);
-  flex: none;
-}
-
-.tip-text {
-  flex: 1;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--accent);
-}
-
-.tip-btn {
-  flex: none;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.tip-close {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  font-size: 15px;
-  color: var(--accent);
-  opacity: 0.7;
-}
-
 /* ===== 空状态 ===== */
 .empty {
   flex: 1;
@@ -352,21 +264,6 @@ function onAction(kind) {
   text-align: center;
   padding: 24px 30px 40px;
   gap: 10px;
-}
-
-.empty-mark {
-  width: 74px;
-  height: 74px;
-  border-radius: 24px;
-  background: var(--paper-bg);
-  border: 1px solid var(--accent-line);
-  color: var(--accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--serif);
-  font-size: 31px;
-  margin-bottom: 8px;
 }
 
 .empty-title {
@@ -397,81 +294,8 @@ function onAction(kind) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 16px 18px;
+  padding: 2px 16px 14px;
   -webkit-overflow-scrolling: touch;
-}
-
-.resume {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 14px;
-  margin: 4px 0 14px;
-  border-radius: var(--radius);
-  background: var(--paper-bg);
-  border: 1px solid var(--accent-line);
-  box-shadow: 0 10px 30px -22px rgba(30, 40, 70, 0.55);
-  text-align: left;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.resume-cover {
-  width: 46px;
-  height: 62px;
-  flex: none;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--serif);
-  font-size: 22px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 4px 12px rgba(0, 0, 0, 0.16);
-}
-
-.resume-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.resume-kicker {
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  color: var(--accent);
-}
-
-.resume-title {
-  font-family: var(--serif);
-  font-size: 15.5px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.resume-bar {
-  display: block;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--line);
-  overflow: hidden;
-}
-.resume-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-}
-
-.resume-pct {
-  flex: none;
-  font-size: 13px;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
 }
 
 .no-result {
@@ -487,22 +311,15 @@ function onAction(kind) {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 6px;
 }
 
 .book-item {
   position: relative;
   display: flex;
   align-items: stretch;
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--paper-bg);
-  border: 1px solid var(--line-soft);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: transform 0.16s var(--ease);
-}
-.book-item:active {
-  transform: scale(0.993);
 }
 
 .book-open {
@@ -510,8 +327,8 @@ function onAction(kind) {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 13px 6px 13px 13px;
+  gap: 12px;
+  padding: 11px 4px 11px 12px;
   text-align: left;
 }
 
@@ -554,21 +371,6 @@ function onAction(kind) {
   white-space: nowrap;
 }
 
-.book-bar {
-  display: block;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--line);
-  overflow: hidden;
-}
-.book-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  transition: width 0.3s var(--ease);
-}
-
 .book-pct {
   flex: none;
   align-self: center;
@@ -580,12 +382,12 @@ function onAction(kind) {
 
 .book-more {
   flex: none;
-  width: 40px;
+  width: 38px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  border-radius: 0 var(--radius) var(--radius) 0;
+  border-radius: 0 12px 12px 0;
 }
 .book-more:active {
   background: var(--accent-soft);
@@ -593,18 +395,11 @@ function onAction(kind) {
 }
 
 .shelf-note {
-  margin: 22px 6px 4px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  margin: 18px 6px 2px;
   font-size: 10.5px;
-  line-height: 1.8;
+  line-height: 1.6;
   color: var(--muted);
   text-align: center;
-  opacity: 0.9;
-  /* 背景图有墨色的时候，这行小字底下垫一层纸色，不然糊在树影里 */
-  background: var(--paper-bg);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 /* ===== 菜单 ===== */

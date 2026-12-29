@@ -55,9 +55,7 @@ const ITEMS = [
   display: flex;
   align-items: stretch;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--nav-bg, var(--bg)) 82%, transparent);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  background: var(--bg-elev);
   border-top: 1px solid var(--line-soft);
   z-index: 20;
 }
@@ -77,7 +75,7 @@ const ITEMS = [
 
 .nav-item.on {
   color: var(--accent);
-  background: var(--accent-soft);
+  background: transparent;
 }
 
 .nav-label {
