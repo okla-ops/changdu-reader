@@ -269,8 +269,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <button class="more-item" @click="moreOpen = false; $emit('restart')">从头阅读本书</button>
     </div>
 
-    <!-- 番茄式底部菜单 -->
+    <!-- 番茄式底部菜单（章节与页码信息只在菜单展开时显示，纯净阅读不留底栏挡字） -->
     <div class="menu-panel" :class="{ hide: !chromeVisible }" @click.stop>
+      <footer class="quiet-foot">
+        <span class="ch-name">{{ currentTitle }}</span>
+        <span class="foot-right">
+          <span v-if="isPaged && pos.pages" class="page-mini">{{ pos.page }}/{{ pos.pages }} 页</span>
+          <span class="pos">全书 {{ posPct }}%</span>
+        </span>
+      </footer>
       <div class="chapter-nav">
         <button class="ch-nav-btn" :disabled="pos.index <= 0" @click="prevChapter">上一章</button>
         <div class="seek-wrap">
@@ -296,7 +303,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span>目录</span>
         </button>
         <button class="menu-tab" @click="toggleNight">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
             <path d="M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" />
           </svg>
           <span>{{ isNight ? '日间' : '夜间' }}</span>
@@ -318,14 +325,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </button>
       </div>
     </div>
-
-    <footer class="quiet-foot" :class="{ 'menu-up': chromeVisible }">
-      <span class="ch-name">{{ currentTitle }}</span>
-      <span class="foot-right">
-        <span v-if="isPaged && pos.pages" class="page-mini">{{ pos.page }}/{{ pos.pages }} 页</span>
-        <span class="pos">{{ posPct }}%</span>
-      </span>
-    </footer>
   </div>
 </template>
 
@@ -386,9 +385,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .top-bar.hide {
-  transform: translateY(-105%);
+  transform: translateY(-112%);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  /* 动画结束后彻底 visibility:hidden，释放 iOS 顶部残留合成层，避免纯净阅读顶部出现模糊带 */
+  transition: transform 0.24s var(--ease), opacity 0.2s ease, visibility 0s linear 0.24s;
 }
 
 .icon-btn.on {
@@ -412,19 +414,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(33px + env(safe-area-inset-bottom));
+  bottom: 0;
   z-index: 20;
   background: var(--bg-elev);
   border-top: 1px solid var(--line-soft);
   box-shadow: 0 -8px 26px -22px rgba(0, 0, 0, 0.35);
-  padding: 12px 20px 12px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
   transition: transform 0.24s var(--ease), opacity 0.2s ease;
 }
 
 .menu-panel.hide {
-  transform: translateY(120%);
+  transform: translateY(110%);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition: transform 0.24s var(--ease), opacity 0.2s ease, visibility 0s linear 0.24s;
 }
 
 .chapter-nav {
@@ -530,7 +534,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .more-pop {
   position: absolute;
   right: 14px;
-  bottom: calc(158px + env(safe-area-inset-bottom));
+  bottom: calc(196px + env(safe-area-inset-bottom));
   z-index: 25;
   width: 190px;
   padding: 6px;
@@ -555,21 +559,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .quiet-foot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 21;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: calc(33px + env(safe-area-inset-bottom));
-  padding: 6px 18px calc(8px + env(safe-area-inset-bottom));
+  margin-bottom: 10px;
   font-size: 11.5px;
+  line-height: 1.4;
   color: var(--muted);
-  background: var(--bg);
-  pointer-events: auto;
 }
 
 .ch-name {

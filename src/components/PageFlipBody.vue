@@ -68,14 +68,15 @@ function colStyle(p) {
     width: w + 'px',
     height: boxH.value + 'px',
     boxSizing: 'border-box',
-    paddingTop: 'calc(60px + env(safe-area-inset-top))',
-    paddingBottom: 'calc(68px + env(safe-area-inset-bottom))',
+    paddingTop: 'calc(34px + env(safe-area-inset-top))',
+    paddingBottom: 'calc(36px + env(safe-area-inset-bottom))',
     paddingLeft: x + 'px',
     paddingRight: x + 'px',
     columnWidth: Math.max(120, w - 2 * x) + 'px',
     columnGap: 2 * x + 'px',
     columnFill: 'auto',
-    transform: `translate3d(${-p * w}px, 0, 0)`
+    /* 用 2D translateX 且不挂 will-change：避免 5000px 宽的整章多栏条被 iOS 当成超宽 GPU 纹理分块降采样，导致局部文字发虚 */
+    transform: `translateX(${-Math.round(p * w)}px)`
   }
 }
 
@@ -658,6 +659,10 @@ defineExpose({ step: (dir) => turn(dir), jumpTo })
   overflow: hidden;
 }
 
+.trans-leaf {
+  will-change: transform;
+}
+
 .p-col {
   position: relative;
   margin: 0;
@@ -665,7 +670,8 @@ defineExpose({ step: (dir) => turn(dir), jumpTo })
   font-size: var(--font-size, 20px);
   line-height: var(--line-height, 1.85);
   color: var(--fg);
-  will-change: transform;
+  /* 不在超宽多栏条上挂 will-change / 3D 变换，防止 iOS 栅格化降采样糊字 */
+  -webkit-font-smoothing: antialiased;
 }
 
 .measure-slot {
